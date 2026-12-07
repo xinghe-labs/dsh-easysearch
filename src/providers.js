@@ -51,6 +51,47 @@ function mergeCsvLists(...lists) {
   return out.join(",");
 }
 
+function parseExcludedDomains(csv) {
+  if (!csv) return [];
+  const domains = [];
+  const seen = new Set();
+  for (const raw of String(csv).split(",")) {
+    let entry = raw.trim().toLowerCase();
+    if (!entry) continue;
+    entry = entry.replace(/^https?:\/\//, "").replace(/^\*\./, "").replace(/^\.+/, "");
+    entry = entry.split(/[/?#]/)[0].replace(/:\d+$/, "").replace(/\.+$/, "");
+    if (!entry || seen.has(entry)) continue;
+    seen.add(entry);
+    domains.push(entry);
+  }
+  return domains;
+}
+
+function isUrlExcluded(rawUrl, domains) {
+  if (!domains.length || !rawUrl) return false;
+  let host = "";
+  try {
+    host = new URL(String(rawUrl)).hostname.toLowerCase().replace(/\.+$/, "");
+  } catch {
+    return false;
+  }
+  if (!host) return false;
+  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+/**
+ * Enforce `excludeSites` locally in addition to `--exclude-site` CLI flags,
+ * because some API/MCP engines ignore query-side `-site:` exclusions.
+ */
+function filterPayloadByExcludedSites(payload, excludeCsv) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.results)) return payload;
+  const domains = parseExcludedDomains(excludeCsv);
+  if (domains.length === 0) return payload;
+  const filtered = payload.results.filter((row) => !isUrlExcluded(row?.url, domains));
+  if (filtered.length === payload.results.length) return payload;
+  return { ...payload, results: filtered };
+}
+
 function buildSearchCacheKey(parts) {
   return JSON.stringify(parts);
 }
@@ -142,7 +183,10 @@ export function createSearchProvider(
           timeoutMs: wallTimeoutMs,
           env: buildChildEnv(cfg, extraEnv),
         });
-        const payload = parseJsonOutput(stdout, stderr, code, "search");
+        const payload = filterPayloadByExcludedSites(
+          parseJsonOutput(stdout, stderr, code, "search"),
+          cfg.excludeSites,
+        );
         const normalized = normalizeSearchResult(payload, maxResults);
         if (cacheKey && normalized.sources.length > 0) {
           cache.set(cacheKey, normalized, cfg.cacheTtlSec);
@@ -757,7 +801,10 @@ export function createAdvancedSearchTool(
           timeoutMs: wallTimeoutMs,
           env: buildChildEnv(cfg, extraEnv),
         });
-        const payload = parseJsonOutput(stdout, stderr, code, "advanced_search");
+        const payload = filterPayloadByExcludedSites(
+          parseJsonOutput(stdout, stderr, code, "advanced_search"),
+          excludeMerged,
+        );
         const normalized = normalizeAdvancedSearchResult(payload, query, maxResults);
         if (cacheKey && normalized.sources.length > 0) {
           cache.set(cacheKey, normalized, cfg.cacheTtlSec);
@@ -972,7 +1019,10 @@ export function createDomainSearchTool(
           timeoutMs: wallTimeoutMs,
           env: buildChildEnv(cfg, extraEnv),
         });
-        const payload = parseJsonOutput(stdout, stderr, code, "domain_search");
+        const payload = filterPayloadByExcludedSites(
+          parseJsonOutput(stdout, stderr, code, "domain_search"),
+          cfg.excludeSites,
+        );
         const normalized = normalizeAdvancedSearchResult(payload, query, maxResults);
         if (cacheKey && normalized.sources.length > 0) {
           cache.set(cacheKey, normalized, cfg.cacheTtlSec);

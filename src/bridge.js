@@ -97,10 +97,14 @@ async function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let bytes = 0;
+    let settled = false;
     req.on("data", (chunk) => {
+      if (settled) return;
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       bytes += buf.length;
       if (bytes > MAX_BODY_BYTES) {
+        settled = true;
+        chunks.length = 0;
         const err = new Error("Request body too large");
         err.statusCode = 413;
         reject(err);
@@ -109,6 +113,8 @@ async function readJsonBody(req) {
       chunks.push(buf);
     });
     req.on("end", () => {
+      if (settled) return;
+      settled = true;
       const raw = Buffer.concat(chunks).toString("utf8").trim();
       if (!raw) {
         resolve({});
@@ -123,7 +129,11 @@ async function readJsonBody(req) {
         reject(err);
       }
     });
-    req.on("error", (err) => reject(err));
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -174,7 +184,7 @@ export function compareSemver(a, b) {
  * Create the exact-route definitions registered on `ctx.webServer`.
  */
 export function createBridgeRoutes({
-  version = "0.1.6",
+  version = "0.1.7",
   rawConfig = {},
   web = null,
   getSettings = () => null,
@@ -220,7 +230,8 @@ export function createBridgeRoutes({
       const status = err?.code === "CREDENTIAL_REF_DENIED" ? 403
         : err?.code === "INVALID_CREDENTIAL_VALUE" || err?.code === "INVALID_ARGS"
           || err?.code === "WEB_FETCH_INVALID_URL" || err?.code === "WEB_FETCH_BLOCKED" ? 400
-          : err?.code === "CREDENTIALS_UNAVAILABLE" || err?.code === "CACHE_UNAVAILABLE" ? 503
+          : err?.code === "CREDENTIALS_UNAVAILABLE" || err?.code === "CACHE_UNAVAILABLE"
+            || err?.code === "BROWSER_UNAVAILABLE" ? 503
             : 500;
       writeJson(res, status, {
         ok: false,

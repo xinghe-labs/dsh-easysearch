@@ -18,6 +18,8 @@ English | [简体中文](README.zh-CN.md)
   - **DSH Credentials Center** integration for optional API keys (never echoed to the browser; priority: Credentials Center → Environment).
   - **Engine Health Doctor, Live Fetch Test, in-process LRU search cache, and a SemVer version update check** (direct engine hits are clearly distinguished from fallbacks; the fetch test previews real Markdown with `via` / HTTP status / chars / duration).
   - **Slash commands** (`/easy-search-engine`, `/easy-search`), bilingual dynamic `systemPrompt` (`promptLang`), and a **Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with session filtering, visibility-aware polling, per-engine success-rate/latency leaderboard, and cache-hit badges.
+- **Non-invasive adoption & safe recovery**: adopts `web.searchProvider` / `fetchProvider` at runtime only when still at DSH factory defaults (yielding to other third-party search plugins), leaves no dangling static `web` patch, and ships a standalone `npx dsh-easysearch-restore` CLI.
+- **Pure ESM, zero build step**: depends only on `easy-websearch` (which itself has zero dependencies).
 
 ---
 
@@ -25,17 +27,15 @@ English | [简体中文](README.zh-CN.md)
 
 | Standalone Workspace (Light) | Standalone Workspace (Dark) |
 | --- | --- |
-| ![Workspace Light](docs/screenshots/workspace-light.png) | ![Workspace Dark](docs/screenshots/workspace-dark.png) |
+| ![Workspace Light](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/workspace-light.png) | ![Workspace Dark](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/workspace-dark.png) |
 
 | 74-Engine Matrix (Light) | 74-Engine Matrix (Dark) |
 | --- | --- |
-| ![Engine Matrix Light](docs/screenshots/engine-matrix-light.png) | ![Engine Matrix Dark](docs/screenshots/engine-matrix-dark.png) |
+| ![Engine Matrix Light](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/engine-matrix-light.png) | ![Engine Matrix Dark](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/engine-matrix-dark.png) |
 
 | Settings Modal (Light) | Settings Modal (Dark) |
 | --- | --- |
-| ![Settings Light](docs/screenshots/settings-light.png) | ![Settings Dark](docs/screenshots/settings-dark.png) |
-- **Non-invasive adoption & safe recovery**: adopts `web.searchProvider` / `fetchProvider` at runtime only when still at DSH factory defaults (yielding to other third-party search plugins), leaves no dangling static `web` patch, and ships a standalone `npx dsh-easysearch-restore` CLI.
-- **Pure ESM, zero build step**: depends only on `easy-websearch` (which itself has zero dependencies).
+| ![Settings Light](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/settings-light.png) | ![Settings Dark](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/settings-dark.png) |
 
 ---
 

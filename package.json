@@ -1,6 +1,6 @@
 {
   "name": "dsh-easysearch",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "DeepSeek Harness (DSH) native plugin powered by easy-websearch — zero-key multi-engine RRF web search, code-preserving web fetch, and deep research.",
   "license": "MIT",
   "author": "xinghe-labs",

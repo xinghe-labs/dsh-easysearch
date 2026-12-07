@@ -684,7 +684,11 @@
   font-size: 14px;
   line-height: 1.5;
 }
-.dsh-es-root *, .dsh-es-root *::before, .dsh-es-root *::after { box-sizing: border-box; }
+.dsh-es-root, .dsh-es-root *, .dsh-es-root *::before, .dsh-es-root *::after,
+.dsh-es-workspace, .dsh-es-workspace *, .dsh-es-workspace *::before, .dsh-es-workspace *::after,
+.dsh-es-activity-root, .dsh-es-activity-root *, .dsh-es-activity-root *::before, .dsh-es-activity-root *::after {
+  box-sizing: border-box;
+}
 .dsh-es-header { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 18px; }
 .dsh-es-mark {
   display: inline-flex; align-items: center; justify-content: center;
@@ -822,6 +826,7 @@
   appearance: none; display: inline-flex; align-items: center; justify-content: center;
   min-height: 34px; padding: 0 14px; border-radius: 8px;
   border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 600;
+  white-space: nowrap; flex-shrink: 0;
   cursor: pointer; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 .dsh-es-btn:focus-visible { outline: 2px solid var(--dsh-es-brand); outline-offset: 2px; }
@@ -956,11 +961,14 @@
 .dsh-es-statsbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-es-activity-root {
   display: grid; gap: 12px; padding: 12px;
+  height: 100%; min-height: 0; overflow-y: auto; align-content: start;
+  overscroll-behavior: contain;
   color: var(--dsh-es-text); background-color: transparent;
   font: inherit; font-size: 13px;
 }
 .dsh-es-activity-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dsh-es-activity-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.dsh-es-activity-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; min-width: 0; }
+.dsh-es-activity-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-es-activity-list { display: grid; gap: 8px; }
 .dsh-es-activity-item {
   display: grid; gap: 5px; padding: 9px 10px;
@@ -970,10 +978,15 @@
 .dsh-es-activity-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dsh-es-faint); }
 .dsh-es-activity-target { font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
 .dsh-es-workspace {
-  width: 100%; max-width: 1120px; margin: 0 auto; padding: 16px;
+  width: 100%; height: 100%; min-height: 0; flex: 1 1 auto;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   color: var(--dsh-es-text); font: inherit; font-size: 14px; line-height: 1.5;
 }
+.dsh-es-workspace-inner {
+  width: 100%; max-width: 1120px; margin: 0 auto; padding: 18px 20px 36px;
+}
 .dsh-es-workspace .dsh-es-root { max-width: none; }
+.dsh-es-workspace .dsh-es-activity-root { height: auto; overflow: visible; padding: 0; }
 .dsh-es-workspace-head { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 16px; }
 .dsh-es-workspace-head-copy { min-width: 0; flex: 1 1 auto; }
 .dsh-es-tabs {
@@ -1781,10 +1794,14 @@
         const info = state[0] || { loaded: false, found: false, explicitMissing: false, path: "" };
         const setInfo = typeof state[1] === "function" ? state[1] : noop;
         const watched = String(props.browserPath || "");
+        const mountedRefState = useState({ initialized: false });
+        const mountedRef = mountedRefState[0] || { initialized: false };
 
         useEffect(() => {
           let cancelled = false;
-          const timer = setTimeout(() => {
+          const delayMs = mountedRef.initialized ? 350 : 0;
+          mountedRef.initialized = true;
+          const runCheck = () => {
             bridgePost("status", {}).then((res) => {
               if (cancelled) return;
               const browser = res && res.ok && isObject(res.browserStatus) ? res.browserStatus : {};
@@ -1795,7 +1812,12 @@
                 path: typeof browser.path === "string" ? browser.path : "",
               });
             });
-          }, 350);
+          };
+          if (delayMs === 0) {
+            runCheck();
+            return () => { cancelled = true; };
+          }
+          const timer = setTimeout(runCheck, delayMs);
           return () => {
             cancelled = true;
             clearTimeout(timer);
@@ -1846,7 +1868,7 @@
         );
       }
 
-      const FALLBACK_VERSION = "v0.1.6";
+      const FALLBACK_VERSION = "v0.1.7";
 
       function versionLabel(value) {
         const text = String(value ?? "").trim();
@@ -2155,6 +2177,12 @@
                       disabled: !item.writable || isBusy,
                       "aria-label": item.ref,
                       onChange: (ev) => setDrafts({ ...drafts, [item.ref]: ev.target.value }),
+                      onKeyDown: (ev) => {
+                        if (ev.key === "Enter" && item.writable && !isBusy && String(drafts[item.ref] || "").trim()) {
+                          ev.preventDefault();
+                          saveKey(item.ref);
+                        }
+                      },
                     }),
                     h(
                       "div",
@@ -2285,8 +2313,8 @@
           const res = await bridgePost("cooldown-clear", {});
           setClearing({ all: false, one: "" });
           if (res && res.ok) {
-            const next = await bridgePost("engines", {});
-            applyResponse(next);
+            if (Array.isArray(res.engines)) applyResponse(res);
+            else applyResponse(await bridgePost("engines", {}));
           } else {
             setData((prev) => ({ ...prev, error: (res && res.error) || t("enginesClearFailed") }));
           }
@@ -2298,8 +2326,8 @@
           const res = await bridgePost("cooldown-clear", { engine: name });
           setClearing({ all: false, one: "" });
           if (res && res.ok) {
-            const next = await bridgePost("engines", {});
-            applyResponse(next);
+            if (Array.isArray(res.engines)) applyResponse(res);
+            else applyResponse(await bridgePost("engines", {}));
           } else {
             setData((prev) => ({ ...prev, error: (res && res.error) || t("enginesClearFailed") }));
           }
@@ -2576,6 +2604,8 @@
           const res = await bridgePost("test-fetch", useBrowser ? { url, useBrowser: true } : { url });
           if (res && res.ok !== false && res.status !== 0) {
             setFetchRes({ running: false, result: res, error: "" });
+            // Keep the Local Research Cache summary in sync with pages newly saved by fetch.
+            loadResearchCache(cacheQuery);
           } else {
             setFetchRes({ running: false, result: null, error: (res && res.error) || t("fetchFailed") });
           }
@@ -2621,6 +2651,12 @@
               disabled: fetchRes.running,
               "aria-label": t("fetchUrlPlaceholder"),
               onChange: (ev) => setFetchUrl(ev.target.value),
+              onKeyDown: (ev) => {
+                if (ev.key === "Enter" && !fetchRes.running && String(fetchUrl || "").trim()) {
+                  ev.preventDefault();
+                  runFetchTest();
+                }
+              },
             }),
             h(
               "label",
@@ -2699,6 +2735,13 @@
               placeholder: t("researchCacheSearchPlaceholder"),
               "aria-label": t("researchCacheSearchPlaceholder"),
               onChange: (ev) => setCacheQuery(ev.target.value),
+              onKeyDown: (ev) => {
+                if (ev.key === "Enter" && !researchCache.running) {
+                  ev.preventDefault();
+                  setResearchCache((prev) => ({ ...prev, running: true, error: "" }));
+                  loadResearchCache(cacheQuery);
+                }
+              },
             }),
             h(
               "button",
@@ -2837,6 +2880,12 @@
               disabled: testRes.running,
               "aria-label": t("testQueryPlaceholder"),
               onChange: (ev) => setTestQuery(ev.target.value),
+              onKeyDown: (ev) => {
+                if (ev.key === "Enter" && !testRes.running && String(testQuery || "").trim()) {
+                  ev.preventDefault();
+                  runLiveTest();
+                }
+              },
             }),
             h("input", {
               type: "text",
@@ -2846,6 +2895,12 @@
               disabled: testRes.running,
               "aria-label": t("testEnginePlaceholder"),
               onChange: (ev) => setTestEngine(ev.target.value),
+              onKeyDown: (ev) => {
+                if (ev.key === "Enter" && !testRes.running && String(testQuery || "").trim()) {
+                  ev.preventDefault();
+                  runLiveTest();
+                }
+              },
             }),
             h(
               "button",
@@ -3121,7 +3176,14 @@
           );
         };
 
-        const matchesFilter = (run) => filter === "all" || (run && run.kind === filter);
+        const matchesFilter = (run) => {
+          if (filter === "all") return true;
+          const kind = run && run.kind;
+          if (filter === "search") {
+            return kind === "search" || kind === "test" || kind === "cache" || kind === "advanced" || kind === "domain";
+          }
+          return kind === filter;
+        };
         const inFlightRows = data.inFlight.filter(matchesFilter);
         const historyRows = data.history.filter(matchesFilter);
         const stats = isObject(data.stats) ? data.stats : null;
@@ -3253,6 +3315,16 @@
         const tabState = useState("settings");
         const tab = tabState[0] || "settings";
         const setTab = typeof tabState[1] === "function" ? tabState[1] : noop;
+        // Share unsaved form edits across workspace tabs so peeking at Engines/Diagnostics
+        // never silently discards edits made on Settings (or vice versa).
+        const sharedEditsState = useState({});
+        const sharedFeedbackState = useState({ kind: "idle", message: "" });
+        const sharedErrorsState = useState({});
+        const sharedState = {
+          editsState: sharedEditsState,
+          feedbackState: sharedFeedbackState,
+          errorsState: sharedErrorsState,
+        };
 
         const tabIds = WORKSPACE_TABS.map((entry) => entry.id);
         const activeTab = tabIds.includes(tab) ? tab : "settings";
@@ -3271,60 +3343,65 @@
           { className: "dsh-es-workspace", "data-dsh-easysearch-workspace": "true" },
           h("style", { key: "style" }, CSS),
           h(
-            "header",
-            { className: "dsh-es-workspace-head" },
-            h("span", { className: "dsh-es-mark", "aria-hidden": "true" }, h(GlobeSearchIcon, { size: 22 })),
+            "div",
+            { className: "dsh-es-workspace-inner" },
+            h(
+              "header",
+              { className: "dsh-es-workspace-head" },
+              h("span", { className: "dsh-es-mark", "aria-hidden": "true" }, h(GlobeSearchIcon, { size: 22 })),
+              h(
+                "div",
+                { className: "dsh-es-workspace-head-copy" },
+                h("h2", { className: "dsh-es-title" }, t("title")),
+                h("p", { className: "dsh-es-subtitle" }, t("workspaceSubtitle")),
+                h(VersionBadge, { key: "version", t }),
+              ),
+            ),
             h(
               "div",
-              { className: "dsh-es-workspace-head-copy" },
-              h("h2", { className: "dsh-es-title" }, t("title")),
-              h("p", { className: "dsh-es-subtitle" }, t("workspaceSubtitle")),
-              h(VersionBadge, { key: "version", t }),
+              { className: "dsh-es-tabs", role: "tablist", "aria-label": t("title"), onKeyDown: (ev) => {
+                if (ev.key === "ArrowRight") moveTab(ev, 1);
+                if (ev.key === "ArrowLeft") moveTab(ev, -1);
+              } },
+              ...WORKSPACE_TABS.map((entry) => h(
+                "button",
+                {
+                  key: entry.id,
+                  type: "button",
+                  role: "tab",
+                  id: `dsh-es-tab-${entry.id}`,
+                  className: "dsh-es-tab",
+                  "aria-selected": activeTab === entry.id ? "true" : "false",
+                  "aria-controls": `dsh-es-tabpanel-${entry.id}`,
+                  tabIndex: activeTab === entry.id ? 0 : -1,
+                  onClick: () => setTab(entry.id),
+                },
+                t(entry.labelKey),
+              )),
             ),
-          ),
-          h(
-            "div",
-            { className: "dsh-es-tabs", role: "tablist", "aria-label": t("title"), onKeyDown: (ev) => {
-              if (ev.key === "ArrowRight") moveTab(ev, 1);
-              if (ev.key === "ArrowLeft") moveTab(ev, -1);
-            } },
-            ...WORKSPACE_TABS.map((entry) => h(
-              "button",
+            h(
+              "div",
               {
-                key: entry.id,
-                type: "button",
-                role: "tab",
-                id: `dsh-es-tab-${entry.id}`,
-                className: "dsh-es-tab",
-                "aria-selected": activeTab === entry.id ? "true" : "false",
-                "aria-controls": `dsh-es-tabpanel-${entry.id}`,
-                tabIndex: activeTab === entry.id ? 0 : -1,
-                onClick: () => setTab(entry.id),
+                key: activeTab,
+                className: "dsh-es-tabpanel",
+                role: "tabpanel",
+                id: `dsh-es-tabpanel-${active.id}`,
+                "aria-labelledby": `dsh-es-tab-${active.id}`,
               },
-              t(entry.labelKey),
-            )),
-          ),
-          h(
-            "div",
-            {
-              key: activeTab,
-              className: "dsh-es-tabpanel",
-              role: "tabpanel",
-              id: `dsh-es-tabpanel-${active.id}`,
-              "aria-labelledby": `dsh-es-tab-${active.id}`,
-            },
-            active.mode
-              ? h(EasySearchSettingsPage, {
-                ...(props || {}),
-                mode: active.mode,
-                t,
-              })
-              : h(
-                "div",
-                { className: "dsh-es-stack" },
-                h(EasySearchActivityPanel, { ...(props || {}), t }),
-                h(CacheControls, { t }),
-              ),
+              active.mode
+                ? h(EasySearchSettingsPage, {
+                  ...(props || {}),
+                  mode: active.mode,
+                  sharedState,
+                  t,
+                })
+                : h(
+                  "div",
+                  { className: "dsh-es-stack" },
+                  h(EasySearchActivityPanel, { ...(props || {}), t }),
+                  h(CacheControls, { t }),
+                ),
+            ),
           ),
         );
       }
@@ -3343,10 +3420,15 @@
         const webSnap = useFormSnapshot(webForm);
         const serverDraft = draftFromSnapshots(pluginSnap, webSnap);
 
-        const editsState = useState({});
-        const feedbackState = useState({ kind: "idle", message: "" });
-        const errorsState = useState({});
+        const localEditsState = useState({});
+        const localFeedbackState = useState({ kind: "idle", message: "" });
+        const localErrorsState = useState({});
         const savingState = useState(false);
+
+        const shared = props && props.sharedState ? props.sharedState : null;
+        const editsState = (shared && shared.editsState) || localEditsState;
+        const feedbackState = (shared && shared.feedbackState) || localFeedbackState;
+        const errorsState = (shared && shared.errorsState) || localErrorsState;
 
         const edits = editsState[0] || {};
         const setEdits = typeof editsState[1] === "function" ? editsState[1] : noop;
@@ -4418,6 +4500,7 @@
                   order: 35,
                   title: () => t("activityTitle"),
                   description: () => t("activitySubtitle"),
+                  icon: GlobeSearchIcon,
                 },
               ],
             }), "dsh-easysearch: activity sidebar tab type");

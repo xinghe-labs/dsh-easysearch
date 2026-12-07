@@ -614,6 +614,26 @@ def verify_workspace(page, shots: Path | None, theme: str, full: bool) -> None:
 
     screenshot(page, shots, f"workspace-{theme}.png")
 
+    # Verify the standalone workspace actually scrolls vertically via mouse wheel!
+    scroll_box = workspace.bounding_box()
+    if scroll_box:
+        page.mouse.move(scroll_box["x"] + scroll_box["width"] / 2, scroll_box["y"] + scroll_box["height"] / 2)
+        page.mouse.wheel(0, 800)
+        page.wait_for_timeout(300)
+    scroll_metrics = workspace.evaluate(
+        "el => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTop: el.scrollTop, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })"
+    )
+    check(
+        scroll_metrics["scrollHeight"] > scroll_metrics["clientHeight"] and scroll_metrics["scrollTop"] > 100,
+        f"{theme}: workspace panel did not scroll via wheel ({scroll_metrics})",
+    )
+    check(
+        scroll_metrics["scrollWidth"] <= scroll_metrics["clientWidth"] + 1,
+        f"{theme}: workspace panel overflowed horizontally ({scroll_metrics})",
+    )
+    workspace.evaluate("el => { el.scrollTop = 0; }")
+    mark(f"{theme}: workspace panel scrolls cleanly ({scroll_metrics['scrollTop']}px / {scroll_metrics['scrollHeight']}px, no horizontal overflow)")
+
     workspace.locator("#dsh-es-tab-engines").click()
     matrix_card = workspace.locator('section[aria-labelledby="section-engines-title"]')
     matrix = workspace.locator(".dsh-es-matrix-grid")

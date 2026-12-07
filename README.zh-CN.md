@@ -18,6 +18,8 @@
   - 接入 **DSH 凭据中心**：安全保存/清除可选引擎 API Key（永不回传明文；优先级：凭据中心 → 环境变量）。
   - 内置 **Doctor 引擎体检、实时抓取实测、进程内 LRU 搜索缓存与 SemVer 版本更新检查**（明确区分指定引擎直连命中与回退成功；抓取实测展示真实 Markdown 预览与 `via` / HTTP 状态 / 字符数 / 耗时）。
   - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）、双语动态 `systemPrompt`（`promptLang`）与 **右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），支持会话筛选、不可见暂停轮询、引擎成功率/平均耗时排行榜与缓存命中标记。
+- **非侵入式接管与安全恢复**：仅当 `web` 仍为 DSH 出厂默认时运行时自动接管（不覆写其他第三方搜索插件，不留静态 `web` 悬空补丁），并内置独立恢复命令 `npx dsh-easysearch-restore`。
+- **纯 ESM 免构建**：只依赖 `easy-websearch`（0 传递依赖），安装即用。
 
 ---
 
@@ -25,17 +27,15 @@
 
 | 独立工作区（浅色） | 独立工作区（深色） |
 | --- | --- |
-| ![Workspace Light](docs/screenshots/workspace-light.png) | ![Workspace Dark](docs/screenshots/workspace-dark.png) |
+| ![Workspace Light](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/workspace-light.png) | ![Workspace Dark](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/workspace-dark.png) |
 
 | 74 引擎矩阵（浅色） | 74 引擎矩阵（深色） |
 | --- | --- |
-| ![Engine Matrix Light](docs/screenshots/engine-matrix-light.png) | ![Engine Matrix Dark](docs/screenshots/engine-matrix-dark.png) |
+| ![Engine Matrix Light](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/engine-matrix-light.png) | ![Engine Matrix Dark](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/engine-matrix-dark.png) |
 
 | 设置页弹窗（浅色） | 设置页弹窗（深色） |
 | --- | --- |
-| ![Settings Light](docs/screenshots/settings-light.png) | ![Settings Dark](docs/screenshots/settings-dark.png) |
-- **非侵入式接管与安全恢复**：仅当 `web` 仍为 DSH 出厂默认时运行时自动接管（不覆写其他第三方搜索插件，不留静态 `web` 悬空补丁），并内置独立恢复命令 `npx dsh-easysearch-restore`。
-- **纯 ESM 免构建**：只依赖 `easy-websearch`（0 传递依赖），安装即用。
+| ![Settings Light](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/settings-light.png) | ![Settings Dark](https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/settings-dark.png) |
 
 ---
 

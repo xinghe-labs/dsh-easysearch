@@ -3315,3 +3315,62 @@ test("bridge /status reports browserStatus, /activity returns sessions and engin
   assert.equal(primary.data.via, "direct");
   assert.equal(scriptCalls, 1, "the default path still runs fetch.mjs");
 });
+
+test("excludeSites post-filters domains and subdomains across search, advanced_search, and domain_search", async () => {
+  const noisyPayload = {
+    ok: true,
+    engines_used: ["examcp", "ddg"],
+    results: [
+      { title: "Blocked root", url: "https://nodejs.org/api/fs.html", snippet: "root", engines: ["examcp"] },
+      { title: "Blocked sub", url: "https://docs.csdn.net/post/1", snippet: "sub", engines: ["examcp"] },
+      { title: "Allowed", url: "https://developer.mozilla.org/en-US/docs/Web", snippet: "ok", engines: ["ddg"] },
+    ],
+  };
+  const runScript = async () => ({ code: 0, stderr: "", stdout: JSON.stringify(noisyPayload) });
+
+  const sp = createSearchProvider({ excludeSites: "nodejs.org, *.csdn.net" }, { runScript });
+  const sRes = await sp.search({ query: "js docs", maxResults: 5 });
+  assert.deepEqual(sRes.sources.map((s) => s.url), ["https://developer.mozilla.org/en-US/docs/Web"]);
+
+  const adv = createAdvancedSearchTool({ excludeSites: "nodejs.org" }, { runScript });
+  const aRes = await adv.execute({ query: "js docs", exclude_site: "csdn.net" }, {});
+  assert.deepEqual(aRes.sources.map((s) => s.url), ["https://developer.mozilla.org/en-US/docs/Web"]);
+
+  const dom = createDomainSearchTool({ excludeSites: "nodejs.org,csdn.net" }, { runScript });
+  const dRes = await dom.execute({ category: "docs", query: "js docs" }, {});
+  assert.deepEqual(dRes.sources.map((s) => s.url), ["https://developer.mozilla.org/en-US/docs/Web"]);
+});
+
+test("client.js workspace styles use border-box and activity search filter includes test/cache runs", () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const clientSrc = fs.readFileSync(path.join(repoRoot, "client.js"), "utf8");
+  assert.match(clientSrc, /\.dsh-es-workspace,\s*\.dsh-es-workspace \*/);
+  assert.match(clientSrc, /kind === "search" \|\| kind === "test" \|\| kind === "cache"/);
+  assert.match(clientSrc, /sharedEditsState = useState\(\{\}\)/);
+  assert.match(clientSrc, /icon:\s*GlobeSearchIcon/);
+  assert.match(clientSrc, /loadResearchCache\(cacheQuery\)/);
+});
+
+test("bridge maps BROWSER_UNAVAILABLE to HTTP 503 and READMEs avoid broken relative screenshot links", async () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  for (const name of ["README.md", "README.zh-CN.md"]) {
+    const md = fs.readFileSync(path.join(repoRoot, name), "utf8");
+    assert.ok(!md.includes("](docs/screenshots/"), `${name} must use canonical https screenshot URLs so DSH Plugin Manager does not 404`);
+    assert.ok(md.includes("https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/docs/screenshots/"), `${name} should reference canonical raw GitHub screenshots`);
+  }
+
+  const routes = createBridgeRoutes({
+    rawConfig: { browserPath: "Z:/definitely/missing/browser.exe", enableBrowserFetch: true },
+    getConnection: () => ({ admit: () => ({ peer: "local" }) }),
+  });
+  const route = routes.find((r) => r.path === `${BRIDGE_PREFIX}/test-fetch`);
+  let statusCode = 0;
+  let payload = "";
+  await route.handler(
+    { method: "POST", headers: { host: "127.0.0.1:3000" }, body: { url: "https://example.com", useBrowser: true } },
+    { setHeader() {}, end(s) { payload = s; }, set statusCode(v) { statusCode = v; }, get statusCode() { return statusCode; } },
+  );
+  assert.equal(statusCode, 503, "missing browserPath should return 503 Service Unavailable, not 500");
+  const parsed = JSON.parse(payload);
+  assert.equal(parsed.code, "BROWSER_UNAVAILABLE");
+});
