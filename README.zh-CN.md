@@ -8,7 +8,12 @@
 - **零 Key 开箱即用**：默认自带 9 个免 Key 通用引擎（DuckDuckGo / Bing / 百度 / 搜狗 / 360 / Mwmbl / Degoog / Exa MCP / Parallel MCP）+ 15 个按意图自动唤醒的垂直源（GitHub / DeepWiki / Context7 / arXiv / Crossref / OpenAlex / 维基 / 掘金 / CSDN 等）；支持可选 Key 与自建 SearXNG，共 74 引擎可扩展。
 - **代码友好的网页阅读**：五级回退链（直连 HTML→Markdown → Exa MCP → Parallel MCP → Firecrawl → `r.jina.ai`），保留 `<pre><code>` 围栏缩进与表格，带 SSRF 防护。
 - **可选 `deep_research` 工具**：向 `ctx.tools` 注册多轮拆解、6 小时页面缓存与交叉印证调研工具；可在可视化设置中实时开关，下一轮对话即生效，无需重启。
-- **原生可视化设置界面**：**Settings（设置）→ Easy WebSearch** 与 **Plugins（插件）→ Easy WebSearch** 可实时编辑全部 9 个插件选项并切换提供方，内置中英文文案、输入校验、逐字段重置与保存/放弃/恢复默认操作；纯 ESM 免构建。
+- **原生可视化设置与可观测性**：
+  - **Settings（设置）→ Easy WebSearch** 与 **Plugins（插件）→ Easy WebSearch** 实时编辑全部 9 个选项并切换提供方，支持中英文文案、内联校验与逐字段重置。
+  - 接入 **DSH 凭据中心**：安全保存/清除可选引擎 API Key（永不回传明文；优先级：凭据中心 → 环境变量）。
+  - 内置 **Doctor 引擎体检与实时搜索实测**（明确区分指定引擎直连命中与回退成功）。
+  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）与 **右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`）。
+- **非侵入式接管与安全恢复**：仅当 `web` 仍为 DSH 出厂默认时运行时自动接管（不覆写其他第三方搜索插件，不留静态 `web` 悬空补丁），并内置独立恢复命令 `npx dsh-easysearch-restore`。
 - **纯 ESM 免构建**：只依赖 `easy-websearch`（0 传递依赖），安装即用。
 
 ---
@@ -44,19 +49,24 @@ npm test
 
 ## 安装后会发生什么
 
-`cordis.patch.yml` 会挂载 `dsh-easysearch`，并将 `@deepseek-ai/dsh-web` 的默认 `searchProvider` 和 `fetchProvider` 指向 `easy-websearch`，实现零配置开箱即用。
+`cordis.patch.yml` 仅挂载 `dsh-easysearch`，不静态覆盖 `web` 配置。插件启动时会检测 `@deepseek-ai/dsh-web`：仅在仍处于 DSH 出厂默认且未显式覆盖时自动接管 `searchProvider` / `fetchProvider`，若已选择其他第三方搜索插件则礼让并告警。
 
-安装后插件会提供两个原生界面：
+安装后插件提供以下原生能力入口：
 
-- **Settings（设置）→ Easy WebSearch**：独立的中英文可视化设置页。
-- **Plugins（插件）→ Easy WebSearch**：插件管理器中内嵌的紧凑配置表单。
-
-两个界面都可实时编辑全部 9 个插件选项，并在 `easy-websearch`、DeepSeek 官方提供方与内置 `http` 抓取器之间切换 `web.searchProvider` / `web.fetchProvider`。设置通过 `ctx.configForms` 写入，保存后无需重启 DSH；`enableDeepResearch` 由工具的 step-time `when` 谓词实时读取，同样下一轮对话即生效。
+- **Settings（设置）→ Easy WebSearch**：独立中英文可视化设置页、DSH 凭据中心 API Key 管理、Doctor 体检与实时搜索实测。
+- **Plugins（插件）→ Easy WebSearch**：插件管理器内嵌紧凑配置表单与行级状态摘要。
+- **Slash 快捷命令**：`/easy-search-engine`（快捷切换引擎预设/极速模式）与 `/easy-search`。
+- **右侧栏实时活动面板**：追踪当前会话进行中与历史搜索、抓取和深度调研记录。
 
 如需切回 DeepSeek 官方搜索或内置 `http` 抓取器，可以：
 
-- 打开 **Settings（设置）→ Easy WebSearch**（或 **Plugins（插件）→ Easy WebSearch**），点击 **Restore DSH defaults（恢复 DSH 默认）**；
-- 或在 **Plugins（插件）** 中停用/移除 `dsh-easysearch`（会还原 DSH 原有提供方并移除 `deep_research` 工具）。
+- 打开 **Settings（设置）→ Easy WebSearch**（或 **Plugins（插件）→ Easy WebSearch**），点击 **恢复 DSH 默认**；
+- 或在 **Plugins（插件）** 中停用/移除 `dsh-easysearch`；如需清理已落盘的 `easy-websearch` 提供方覆写，可运行独立恢复命令：
+
+```bash
+npx dsh-easysearch-restore --dry-run
+npx dsh-easysearch-restore
+```
 
 对于声明式或 CLI/TUI profile，`cordis.patch.yml` 与 `--patch` 仍然完全受支持。
 

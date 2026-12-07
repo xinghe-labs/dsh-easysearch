@@ -161,6 +161,68 @@
         errSearxng: "Enter a valid http:// or https:// URL without credentials, or leave it blank.",
         errProvider: "Choose a provider or enter a custom provider id.",
         errGeneric: "Check this value.",
+        // v0.1.3: Credentials, Diagnostics, Live Test, Row Summary, Slash, Activity
+        credsTitle: "Optional API keys (DSH Credentials Center)",
+        credsHint: "Stored securely in DSH Credentials Center. Values are never echoed back to the browser; priority is Credentials Center → Environment.",
+        credsUnavailable: "Credentials bridge is unavailable in this session.",
+        credsSourceCred: "Credentials",
+        credsSourceEnv: "Env",
+        credsSourceNone: "Not set",
+        credsPlaceholder: "Paste API key…",
+        credsSave: "Save key",
+        credsClear: "Clear",
+        credsSaved: "Credential saved.",
+        credsCleared: "Credential removed.",
+        credsDocs: "Get key",
+        credsShowMore: "Show all keys",
+        credsShowLess: "Show fewer",
+        diagTitle: "Engine health & live test",
+        diagHint: "Run easy-websearch doctor diagnostics or test a real query (distinguishes direct engine hits from fallbacks).",
+        doctorRun: "Run Doctor",
+        doctorRunning: "Running doctor…",
+        doctorClearCooldown: "Clear cooldowns first",
+        doctorTested: "Tested",
+        doctorFailed: "Failed",
+        doctorWarned: "Warned",
+        doctorSkipped: "Skipped",
+        doctorProxy: "Proxy",
+        doctorDirectProxy: "Direct / none",
+        testQueryPlaceholder: "Test query (e.g. OpenAI release notes)",
+        testEnginePlaceholder: "Engine (blank = auto)",
+        testRun: "Test search",
+        testRunning: "Testing…",
+        testDirectHit: "Direct hit",
+        testFallback: "Fallback used",
+        testNoResults: "No results",
+        testEnginesUsed: "Engines",
+        testFailedEngines: "Failed",
+        rowSummaryFast: "Fast",
+        rowSummaryAuto: "Auto",
+        rowSummaryResearchOn: "Deep Research on",
+        rowSummaryResearchOff: "Deep Research off",
+        slashSwitchEngine: "Switch Easy WebSearch engine preset or fast mode",
+        slashOpenSettings: "Open Easy WebSearch settings",
+        slashPresetAuto: "Auto routing (recommended)",
+        slashPresetAutoDesc: "Let easy-websearch route by query intent across keyless & configured engines",
+        slashPresetEn: "EN Dev (ddg, bing, github, examcp)",
+        slashPresetEnDesc: "English developer & documentation focused pool",
+        slashPresetCn: "CN (baidu, bing, sogouweb, juejin)",
+        slashPresetCnDesc: "Chinese web & developer focused pool",
+        slashToggleFastOn: "Enable Fast mode",
+        slashToggleFastOff: "Disable Fast mode",
+        slashToggleFastDesc: "Toggle smaller engine pool and 4s fast timeout",
+        activityTitle: "Easy WebSearch",
+        activitySubtitle: "Live search, fetch, and deep research activity",
+        activityInFlight: "In progress",
+        activityRecent: "Recent activity",
+        activityEmpty: "No search, fetch, or research activity recorded yet.",
+        activityRefresh: "Refresh",
+        activityClear: "Clear",
+        activityStatusOk: "OK",
+        activityStatusRunning: "Running",
+        activityStatusError: "Error",
+        activityStatusAborted: "Aborted",
+        activityResults: "results",
       };
 
       const zh = {
@@ -239,6 +301,68 @@
         errSearxng: "请输入不含凭据的 http:// 或 https:// 地址，或留空。",
         errProvider: "请选择提供方，或输入自定义提供方 ID。",
         errGeneric: "请检查此值。",
+        // v0.1.3: Credentials, Diagnostics, Live Test, Row Summary, Slash, Activity
+        credsTitle: "可选引擎 API Key（DSH 凭据中心）",
+        credsHint: "安全保存至 DSH 凭据中心，浏览器仅读取配置状态、永不回传明文；优先级：凭据中心 → 环境变量。",
+        credsUnavailable: "当前会话暂不可用凭据桥接接口。",
+        credsSourceCred: "凭据中心",
+        credsSourceEnv: "环境变量",
+        credsSourceNone: "未配置",
+        credsPlaceholder: "粘贴 API Key…",
+        credsSave: "保存 Key",
+        credsClear: "清除",
+        credsSaved: "凭据已保存。",
+        credsCleared: "凭据已移除。",
+        credsDocs: "申请 Key",
+        credsShowMore: "展开全部 Key",
+        credsShowLess: "收起部分 Key",
+        diagTitle: "引擎健康诊断与实时实测",
+        diagHint: "运行 easy-websearch doctor 体检，或发起真实查询实测（明确区分指定引擎直连命中与回退成功）。",
+        doctorRun: "运行 Doctor 体检",
+        doctorRunning: "体检中…",
+        doctorClearCooldown: "先清除冷却状态",
+        doctorTested: "通过",
+        doctorFailed: "失败",
+        doctorWarned: "警告",
+        doctorSkipped: "跳过",
+        doctorProxy: "代理",
+        doctorDirectProxy: "直连 / 无代理",
+        testQueryPlaceholder: "测试关键词（如：DeepSeek 最新动态）",
+        testEnginePlaceholder: "指定引擎（留空自动）",
+        testRun: "发起实测",
+        testRunning: "搜索中…",
+        testDirectHit: "直连命中",
+        testFallback: "触发回退",
+        testNoResults: "无结果",
+        testEnginesUsed: "命中引擎",
+        testFailedEngines: "失败引擎",
+        rowSummaryFast: "极速",
+        rowSummaryAuto: "自动路由",
+        rowSummaryResearchOn: "深度调研开",
+        rowSummaryResearchOff: "深度调研关",
+        slashSwitchEngine: "快捷切换 Easy WebSearch 引擎预设或极速模式",
+        slashOpenSettings: "打开 Easy WebSearch 设置",
+        slashPresetAuto: "自动路由（推荐）",
+        slashPresetAutoDesc: "按查询意图自动在免 Key 与已配置引擎间调度",
+        slashPresetEn: "英文开发（ddg, bing, github, examcp）",
+        slashPresetEnDesc: "英文技术文档与代码搜索池",
+        slashPresetCn: "中文搜索（baidu, bing, sogouweb, juejin）",
+        slashPresetCnDesc: "中文网页与技术社区搜索池",
+        slashToggleFastOn: "开启极速模式",
+        slashToggleFastOff: "关闭极速模式",
+        slashToggleFastDesc: "切换精简引擎池与 4 秒快速熔断",
+        activityTitle: "Easy WebSearch",
+        activitySubtitle: "实时搜索、抓取与深度调研活动流",
+        activityInFlight: "进行中",
+        activityRecent: "最近记录",
+        activityEmpty: "暂无搜索、抓取或深度调研记录。",
+        activityRefresh: "刷新",
+        activityClear: "清空",
+        activityStatusOk: "成功",
+        activityStatusRunning: "运行中",
+        activityStatusError: "失败",
+        activityStatusAborted: "已中止",
+        activityResults: "条结果",
       };
 
       const ERROR_LABEL = {
@@ -426,7 +550,7 @@
 .dsh-es-actionbar {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
   background: var(--dsh-es-bg-2); border: 1px solid var(--dsh-es-border);
-  border-radius: 12px; padding: 12px 14px; margin-top: 16px;
+  border-radius: 12px; padding: 12px 14px; margin: 16px 0;
 }
 .dsh-es-actionbar-info { color: var(--dsh-es-faint); font-size: 12px; }
 .dsh-es-actionbar-info--dirty { color: var(--dsh-es-business); font-weight: 600; }
@@ -449,7 +573,123 @@
     transition-duration: 0.01ms !important; animation-duration: 0.01ms !important;
   }
 }
+.dsh-es-cred-list { display: grid; gap: 8px; }
+.dsh-es-cred-row {
+  display: grid; grid-template-columns: minmax(140px, 1fr) minmax(170px, 1.4fr) auto;
+  align-items: center; gap: 8px; padding: 9px 10px;
+  border: 1px solid var(--dsh-es-border); border-radius: 9px; background: var(--dsh-es-bg);
+}
+.dsh-es-cred-meta { min-width: 0; display: grid; gap: 2px; }
+.dsh-es-cred-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 600; }
+.dsh-es-cred-ref { font-size: 11px; color: var(--dsh-es-faint); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dsh-es-cred-link { color: var(--dsh-es-brand); font-size: 11px; text-decoration: none; }
+.dsh-es-cred-link:hover { text-decoration: underline; }
+.dsh-es-cred-actions { display: flex; align-items: center; gap: 6px; }
+.dsh-es-pill {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+  border: 1px solid var(--dsh-es-border); color: var(--dsh-es-faint);
+}
+.dsh-es-pill--ok { color: var(--dsh-es-success); border-color: color-mix(in srgb, var(--dsh-es-success) 32%, transparent); background: color-mix(in srgb, var(--dsh-es-success) 10%, transparent); }
+.dsh-es-pill--warn { color: var(--dsh-es-business); border-color: color-mix(in srgb, var(--dsh-es-business) 32%, transparent); background: color-mix(in srgb, var(--dsh-es-business) 10%, transparent); }
+.dsh-es-pill--err { color: var(--dsh-es-error); border-color: color-mix(in srgb, var(--dsh-es-error) 32%, transparent); background: color-mix(in srgb, var(--dsh-es-error) 10%, transparent); }
+.dsh-es-diag-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dsh-es-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dsh-es-muted); cursor: pointer; }
+.dsh-es-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
+.dsh-es-metric {
+  padding: 5px 10px; border-radius: 8px; border: 1px solid var(--dsh-es-border);
+  background: var(--dsh-es-bg); font-size: 12px; color: var(--dsh-es-muted);
+}
+.dsh-es-metric strong { color: var(--dsh-es-text); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.dsh-es-engine-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px; max-height: 240px; overflow-y: auto; padding-right: 2px;
+}
+.dsh-es-engine-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 8px; border: 1px solid var(--dsh-es-border); border-radius: 8px;
+  background: var(--dsh-es-bg); font-size: 12px;
+}
+.dsh-es-engine-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-es-test-form { display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 8px; align-items: center; }
+.dsh-es-test-box {
+  display: grid; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--dsh-es-border); border-radius: 10px; background: var(--dsh-es-bg);
+}
+.dsh-es-test-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--dsh-es-muted); }
+.dsh-es-result-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dsh-es-result-item { display: grid; gap: 2px; font-size: 12.5px; }
+.dsh-es-result-link { color: var(--dsh-es-brand); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.dsh-es-result-link:hover { text-decoration: underline; }
+.dsh-es-result-snippet { color: var(--dsh-es-faint); font-size: 11.5px; line-height: 1.4; }
+.dsh-es-row-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.dsh-es-activity-root {
+  display: grid; gap: 12px; padding: 12px; color: var(--dsw-alias-label-primary, #111827);
+  font: inherit; font-size: 13px;
+}
+.dsh-es-activity-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsh-es-activity-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.dsh-es-activity-list { display: grid; gap: 8px; }
+.dsh-es-activity-item {
+  display: grid; gap: 5px; padding: 9px 10px;
+  border: 1px solid var(--dsw-alias-border-l2, #e4e6eb); border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2, #f7f7f8);
+}
+.dsh-es-activity-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #6b7280); }
+.dsh-es-activity-target { font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
+@media (max-width: 600px) {
+  .dsh-es-cred-row { grid-template-columns: 1fr; }
+  .dsh-es-test-form { grid-template-columns: 1fr; }
+}
 `;
+
+      const BRIDGE_PREFIX = "/api/dsh-easysearch";
+
+      function bridgeUrl(endpoint) {
+        const clean = String(endpoint || "").replace(/^\/+/, "");
+        const rel = `${BRIDGE_PREFIX}/${clean}`;
+        try {
+          if (typeof document !== "undefined" && document.baseURI) {
+            return new URL(rel, document.baseURI).toString();
+          }
+          if (typeof window !== "undefined" && window.location && window.location.origin) {
+            return new URL(rel, window.location.origin).toString();
+          }
+        } catch {
+          // Fall back to relative path.
+        }
+        return rel;
+      }
+
+      async function bridgePost(endpoint, payload) {
+        if (typeof fetch !== "function") {
+          return { ok: false, status: 0, error: "fetch unavailable" };
+        }
+        try {
+          const res = await fetch(bridgeUrl(endpoint), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload || {}),
+          });
+          let data = null;
+          try {
+            data = await res.json();
+          } catch {
+            data = null;
+          }
+          if (!res.ok) {
+            return {
+              ok: false,
+              status: res.status,
+              error: (data && data.error) || `HTTP ${res.status}`,
+            };
+          }
+          return { ...(data || {}), ok: data ? data.ok !== false : true, status: res.status };
+        } catch (err) {
+          return { ok: false, status: 0, error: err && err.message ? err.message : String(err) };
+        }
+      }
 
       function isObject(value) {
         return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -940,6 +1180,570 @@
           },
           h("span", { className: "dsh-es-banner-dot", "aria-hidden": "true" }),
           h("span", null, props.message),
+        );
+      }
+
+      function CredentialsCard(props) {
+        const t = tOf(props);
+        const credsState = useState({ loaded: false, available: false, items: [], error: "" });
+        const draftState = useState({});
+        const busyState = useState("");
+        const noteState = useState({ kind: "idle", message: "" });
+        const expandState = useState(false);
+
+        const creds = credsState[0];
+        const setCreds = typeof credsState[1] === "function" ? credsState[1] : noop;
+        const drafts = draftState[0] || {};
+        const setDrafts = typeof draftState[1] === "function" ? draftState[1] : noop;
+        const busyRef = busyState[0] || "";
+        const setBusyRef = typeof busyState[1] === "function" ? busyState[1] : noop;
+        const note = noteState[0] || { kind: "idle", message: "" };
+        const setNote = typeof noteState[1] === "function" ? noteState[1] : noop;
+        const expanded = Boolean(expandState[0]);
+        const setExpanded = typeof expandState[1] === "function" ? expandState[1] : noop;
+
+        useEffect(() => {
+          let cancelled = false;
+          bridgePost("status", {}).then((res) => {
+            if (cancelled) return;
+            if (res && res.ok && res.credentials && Array.isArray(res.credentials.items)) {
+              setCreds({
+                loaded: true,
+                available: Boolean(res.credentials.available),
+                items: res.credentials.items,
+                error: "",
+              });
+            } else {
+              setCreds({ loaded: true, available: false, items: [], error: (res && res.error) || "" });
+            }
+          });
+          return () => { cancelled = true; };
+        }, []);
+
+        const saveKey = async (ref) => {
+          const val = String(drafts[ref] || "").trim();
+          if (!val || busyRef) return;
+          setBusyRef(ref);
+          setNote({ kind: "idle", message: "" });
+          const res = await bridgePost("credentials-set", { ref, value: val });
+          setBusyRef("");
+          if (res && res.ok && res.credentials) {
+            const nextDrafts = { ...drafts };
+            delete nextDrafts[ref];
+            setDrafts(nextDrafts);
+            setCreds({
+              loaded: true,
+              available: Boolean(res.credentials.available),
+              items: res.credentials.items || [],
+              error: "",
+            });
+            setNote({ kind: "saved", message: `${ref}: ${t("credsSaved")}` });
+          } else {
+            setNote({ kind: "error", message: (res && res.error) || t("saveFailed") });
+          }
+        };
+
+        const clearKey = async (ref) => {
+          if (busyRef) return;
+          setBusyRef(ref);
+          setNote({ kind: "idle", message: "" });
+          const res = await bridgePost("credentials-unset", { ref });
+          setBusyRef("");
+          if (res && res.ok && res.credentials) {
+            setCreds({
+              loaded: true,
+              available: Boolean(res.credentials.available),
+              items: res.credentials.items || [],
+              error: "",
+            });
+            setNote({ kind: "saved", message: `${ref}: ${t("credsCleared")}` });
+          } else {
+            setNote({ kind: "error", message: (res && res.error) || t("saveFailed") });
+          }
+        };
+
+        const visibleItems = expanded ? creds.items : creds.items.slice(0, 5);
+
+        return h(
+          SettingsCard,
+          {
+            key: "credentials",
+            titleId: "section-creds-title",
+            title: t("credsTitle"),
+            hint: t("credsHint"),
+          },
+          note.kind !== "idle" ? h(FeedbackBanner, { kind: note.kind, message: note.message }) : null,
+          !creds.loaded
+            ? h("p", { className: "dsh-es-hint" }, t("loading"))
+            : creds.items.length === 0
+              ? h("p", { className: "dsh-es-hint" }, t("credsUnavailable"))
+              : h(
+                "div",
+                { className: "dsh-es-cred-list" },
+                ...visibleItems.map((item) => {
+                  const pillClass = item.source === "credentials"
+                    ? "dsh-es-pill dsh-es-pill--ok"
+                    : item.source === "env"
+                      ? "dsh-es-pill dsh-es-pill--warn"
+                      : "dsh-es-pill";
+                  const pillLabel = item.source === "credentials"
+                    ? t("credsSourceCred")
+                    : item.source === "env"
+                      ? t("credsSourceEnv")
+                      : t("credsSourceNone");
+                  const isBusy = busyRef === item.ref;
+                  return h(
+                    "div",
+                    { key: item.ref, className: "dsh-es-cred-row" },
+                    h(
+                      "div",
+                      { className: "dsh-es-cred-meta" },
+                      h(
+                        "div",
+                        { className: "dsh-es-cred-name" },
+                        h("span", null, item.label),
+                        h("span", { className: pillClass }, pillLabel),
+                      ),
+                      h(
+                        "div",
+                        { className: "dsh-es-label-line" },
+                        h("span", { className: "dsh-es-cred-ref" }, item.ref),
+                        item.docsUrl
+                          ? h(
+                            "a",
+                            {
+                              className: "dsh-es-cred-link",
+                              href: item.docsUrl,
+                              target: "_blank",
+                              rel: "noreferrer noopener",
+                            },
+                            t("credsDocs"),
+                          )
+                          : null,
+                      ),
+                    ),
+                    h("input", {
+                      type: "password",
+                      className: "dsh-es-input",
+                      value: drafts[item.ref] || "",
+                      placeholder: t("credsPlaceholder"),
+                      autoComplete: "new-password",
+                      disabled: !item.writable || isBusy,
+                      "aria-label": item.ref,
+                      onChange: (ev) => setDrafts({ ...drafts, [item.ref]: ev.target.value }),
+                    }),
+                    h(
+                      "div",
+                      { className: "dsh-es-cred-actions" },
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "dsh-es-btn dsh-es-btn--secondary",
+                          disabled: !item.writable || isBusy || !String(drafts[item.ref] || "").trim(),
+                          onClick: () => saveKey(item.ref),
+                        },
+                        t("credsSave"),
+                      ),
+                      item.source === "credentials"
+                        ? h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "dsh-es-btn dsh-es-btn--ghost",
+                            disabled: !item.writable || isBusy,
+                            onClick: () => clearKey(item.ref),
+                          },
+                          t("credsClear"),
+                        )
+                        : null,
+                    ),
+                  );
+                }),
+                creds.items.length > 5
+                  ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dsh-es-btn dsh-es-btn--ghost",
+                      onClick: () => setExpanded(!expanded),
+                    },
+                    expanded ? t("credsShowLess") : `${t("credsShowMore")} (${creds.items.length})`,
+                  )
+                  : null,
+              ),
+        );
+      }
+
+      function DiagnosticsCard(props) {
+        const t = tOf(props);
+        const docState = useState({ running: false, report: null, error: "" });
+        const clearCoolState = useState(false);
+        const queryState = useState("DeepSeek Harness");
+        const engineState = useState("");
+        const testState = useState({ running: false, result: null, error: "" });
+
+        const doc = docState[0];
+        const setDoc = typeof docState[1] === "function" ? docState[1] : noop;
+        const clearCooldown = Boolean(clearCoolState[0]);
+        const setClearCooldown = typeof clearCoolState[1] === "function" ? clearCoolState[1] : noop;
+        const testQuery = queryState[0];
+        const setTestQuery = typeof queryState[1] === "function" ? queryState[1] : noop;
+        const testEngine = engineState[0];
+        const setTestEngine = typeof engineState[1] === "function" ? engineState[1] : noop;
+        const testRes = testState[0];
+        const setTestRes = typeof testState[1] === "function" ? testState[1] : noop;
+
+        const runDoctorCheck = async () => {
+          if (doc.running) return;
+          setDoc({ running: true, report: doc.report, error: "" });
+          const res = await bridgePost("doctor", { clearCooldown });
+          if (res && res.ok && res.report) {
+            setDoc({ running: false, report: res.report, error: "" });
+          } else {
+            setDoc({ running: false, report: null, error: (res && res.error) || t("saveFailed") });
+          }
+        };
+
+        const runLiveTest = async () => {
+          if (testRes.running || !String(testQuery || "").trim()) return;
+          setTestRes({ running: true, result: null, error: "" });
+          const res = await bridgePost("test-search", {
+            query: String(testQuery).trim(),
+            engine: String(testEngine || "").trim(),
+            fast: true,
+          });
+          if (res && res.status === 200) {
+            setTestRes({ running: false, result: res, error: "" });
+          } else {
+            setTestRes({ running: false, result: null, error: (res && res.error) || t("saveFailed") });
+          }
+        };
+
+        const report = doc.report;
+        const summary = (report && report.summary) || {};
+        const tr = testRes.result;
+
+        return h(
+          SettingsCard,
+          {
+            key: "diagnostics",
+            titleId: "section-diag-title",
+            title: t("diagTitle"),
+            hint: t("diagHint"),
+          },
+          h(
+            "div",
+            { className: "dsh-es-diag-toolbar" },
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--secondary",
+                disabled: doc.running,
+                onClick: runDoctorCheck,
+              },
+              doc.running ? t("doctorRunning") : t("doctorRun"),
+            ),
+            h(
+              "label",
+              { className: "dsh-es-check" },
+              h("input", {
+                type: "checkbox",
+                checked: clearCooldown,
+                onChange: (ev) => setClearCooldown(Boolean(ev.target.checked)),
+              }),
+              h("span", null, t("doctorClearCooldown")),
+            ),
+          ),
+          doc.error ? h("p", { className: "dsh-es-error", role: "alert" }, doc.error) : null,
+          report
+            ? h(
+              "div",
+              { className: "dsh-es-stack" },
+              h(
+                "div",
+                { className: "dsh-es-metrics" },
+                h("span", { className: "dsh-es-metric" }, h("strong", null, summary.tested ?? 0), t("doctorTested")),
+                h("span", { className: "dsh-es-metric" }, h("strong", null, summary.failed ?? 0), t("doctorFailed")),
+                h("span", { className: "dsh-es-metric" }, h("strong", null, summary.warned ?? 0), t("doctorWarned")),
+                h("span", { className: "dsh-es-metric" }, h("strong", null, summary.skipped ?? 0), t("doctorSkipped")),
+                h(
+                  "span",
+                  { className: "dsh-es-metric" },
+                  h("strong", null, `${t("doctorProxy")}:`),
+                  report.proxy || t("doctorDirectProxy"),
+                ),
+              ),
+              Array.isArray(report.engines) && report.engines.length > 0
+                ? h(
+                  "div",
+                  { className: "dsh-es-engine-grid" },
+                  ...report.engines.slice(0, 30).map((row) => {
+                    const cls = row.status === "ok"
+                      ? "dsh-es-pill dsh-es-pill--ok"
+                      : row.status === "fail" || row.status === "error"
+                        ? "dsh-es-pill dsh-es-pill--err"
+                        : row.status === "warn"
+                          ? "dsh-es-pill dsh-es-pill--warn"
+                          : "dsh-es-pill";
+                    return h(
+                      "div",
+                      { key: row.engine, className: "dsh-es-engine-item", title: row.note || row.status },
+                      h("span", { className: "dsh-es-engine-name" }, row.engine),
+                      h(
+                        "span",
+                        { className: cls },
+                        row.ms !== null && row.ms !== undefined ? `${row.status} ${row.ms}ms` : row.status,
+                      ),
+                    );
+                  }),
+                )
+                : null,
+            )
+            : null,
+          h(
+            "div",
+            { className: "dsh-es-test-form" },
+            h("input", {
+              type: "text",
+              className: "dsh-es-input",
+              value: testQuery,
+              placeholder: t("testQueryPlaceholder"),
+              disabled: testRes.running,
+              "aria-label": t("testQueryPlaceholder"),
+              onChange: (ev) => setTestQuery(ev.target.value),
+            }),
+            h("input", {
+              type: "text",
+              className: "dsh-es-input",
+              value: testEngine,
+              placeholder: t("testEnginePlaceholder"),
+              disabled: testRes.running,
+              "aria-label": t("testEnginePlaceholder"),
+              onChange: (ev) => setTestEngine(ev.target.value),
+            }),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--primary",
+                disabled: testRes.running || !String(testQuery || "").trim(),
+                onClick: runLiveTest,
+              },
+              testRes.running ? t("testRunning") : t("testRun"),
+            ),
+          ),
+          testRes.error ? h("p", { className: "dsh-es-error", role: "alert" }, testRes.error) : null,
+          tr
+            ? h(
+              "div",
+              { className: "dsh-es-test-box" },
+              h(
+                "div",
+                { className: "dsh-es-test-head" },
+                h(
+                  "span",
+                  {
+                    className: tr.resultCount === 0
+                      ? "dsh-es-pill dsh-es-pill--err"
+                      : tr.fallbackUsed
+                        ? "dsh-es-pill dsh-es-pill--warn"
+                        : "dsh-es-pill dsh-es-pill--ok",
+                  },
+                  tr.resultCount === 0
+                    ? t("testNoResults")
+                    : tr.fallbackUsed
+                      ? t("testFallback")
+                      : t("testDirectHit"),
+                ),
+                h("span", null, `${tr.resultCount} ${t("activityResults")} · ${tr.durationMs}ms`),
+                Array.isArray(tr.enginesUsed) && tr.enginesUsed.length > 0
+                  ? h("span", null, `${t("testEnginesUsed")}: ${tr.enginesUsed.join(", ")}`)
+                  : null,
+                Array.isArray(tr.enginesFailed) && tr.enginesFailed.length > 0
+                  ? h("span", null, `${t("testFailedEngines")}: ${tr.enginesFailed.join(", ")}`)
+                  : null,
+              ),
+              Array.isArray(tr.results) && tr.results.length > 0
+                ? h(
+                  "ul",
+                  { className: "dsh-es-result-list" },
+                  ...tr.results.map((item, idx) => h(
+                    "li",
+                    { key: item.url || idx, className: "dsh-es-result-item" },
+                    h(
+                      "a",
+                      {
+                        className: "dsh-es-result-link",
+                        href: item.url,
+                        target: "_blank",
+                        rel: "noreferrer noopener",
+                      },
+                      item.title || item.url,
+                    ),
+                    item.snippet ? h("span", { className: "dsh-es-result-snippet" }, item.snippet) : null,
+                  )),
+                )
+                : null,
+            )
+            : null,
+        );
+      }
+
+      function EasySearchRowSummary(props) {
+        const pluginSnap = useFormSnapshot(props && props.pluginForm);
+        const webSnap = useFormSnapshot(props && props.webForm);
+        const t = tOf(props);
+        const draft = draftFromSnapshots(pluginSnap, webSnap);
+        const easyActive = draft.searchProvider === "easy-websearch" && draft.fetchProvider === "easy-websearch";
+        return h(
+          "div",
+          { className: "dsh-es-row-summary" },
+          h(
+            "span",
+            { className: `dsh-es-status dsh-es-status--${easyActive ? "active" : "other"}` },
+            easyActive ? t("active") : t("otherProvider"),
+          ),
+          h("span", { className: "dsh-es-pill" }, draft.fast ? t("rowSummaryFast") : t("rowSummaryAuto")),
+          h(
+            "span",
+            { className: "dsh-es-pill" },
+            draft.enableDeepResearch ? t("rowSummaryResearchOn") : t("rowSummaryResearchOff"),
+          ),
+        );
+      }
+
+      function EasySearchActivityTitle(props) {
+        const t = tOf(props);
+        return h(
+          "span",
+          { className: "dsh-es-activity-title" },
+          h(GlobeSearchIcon, { size: 14 }),
+          h("span", null, t("activityTitle")),
+        );
+      }
+
+      function EasySearchActivityPanel(props) {
+        const t = tOf(props);
+        const dataState = useState({ loaded: false, inFlight: [], history: [], error: "" });
+        const data = dataState[0];
+        const setData = typeof dataState[1] === "function" ? dataState[1] : noop;
+
+        const refresh = () => {
+          bridgePost("activity", {}).then((res) => {
+            if (res && res.ok) {
+              setData({
+                loaded: true,
+                inFlight: Array.isArray(res.inFlight) ? res.inFlight : [],
+                history: Array.isArray(res.history) ? res.history : [],
+                error: "",
+              });
+            } else {
+              setData({
+                loaded: true,
+                inFlight: [],
+                history: [],
+                error: (res && res.error) || "",
+              });
+            }
+          });
+        };
+
+        const clearHistory = () => {
+          bridgePost("activity-clear", {}).then(() => refresh());
+        };
+
+        useEffect(() => {
+          refresh();
+          const timer = setInterval(refresh, 2500);
+          return () => clearInterval(timer);
+        }, []);
+
+        const renderRun = (run) => {
+          const badgeClass = run.status === "ok"
+            ? "dsh-es-pill dsh-es-pill--ok"
+            : run.status === "running"
+              ? "dsh-es-pill dsh-es-pill--warn"
+              : "dsh-es-pill dsh-es-pill--err";
+          const statusLabel = run.status === "ok"
+            ? t("activityStatusOk")
+            : run.status === "running"
+              ? t("activityStatusRunning")
+              : run.status === "aborted"
+                ? t("activityStatusAborted")
+                : t("activityStatusError");
+          return h(
+            "article",
+            { key: run.id, className: "dsh-es-activity-item" },
+            h(
+              "div",
+              { className: "dsh-es-activity-meta" },
+              h("span", { className: "dsh-es-pill" }, run.kind),
+              h("span", { className: badgeClass }, `${statusLabel} · ${run.durationMs || 0}ms`),
+            ),
+            h("div", { className: "dsh-es-activity-target" }, run.target || run.kind),
+            Array.isArray(run.engines) && run.engines.length > 0
+              ? h("div", { className: "dsh-es-activity-meta" }, h("span", null, run.engines.join(" · ")))
+              : null,
+            run.via
+              ? h("div", { className: "dsh-es-activity-meta" }, h("span", null, `via ${run.via}`))
+              : null,
+            run.error ? h("p", { className: "dsh-es-error" }, run.error) : null,
+            Array.isArray(run.sources) && run.sources.length > 0
+              ? h(
+                "ul",
+                { className: "dsh-es-result-list" },
+                ...run.sources.slice(0, 4).map((src, i) => h(
+                  "li",
+                  { key: src.url || i, className: "dsh-es-result-item" },
+                  h(
+                    "a",
+                    {
+                      className: "dsh-es-result-link",
+                      href: src.url,
+                      target: "_blank",
+                      rel: "noreferrer noopener",
+                    },
+                    src.title || src.url,
+                  ),
+                )),
+              )
+              : null,
+          );
+        };
+
+        return h(
+          "div",
+          { className: "dsh-es-activity-root", "data-dsh-easysearch-activity": "true" },
+          h("style", { key: "style" }, CSS),
+          h(
+            "div",
+            { className: "dsh-es-activity-head" },
+            h("span", { className: "dsh-es-activity-title" }, h(GlobeSearchIcon, { size: 15 }), t("activityTitle")),
+            h(
+              "div",
+              { className: "dsh-es-cred-actions" },
+              h("button", { type: "button", className: "dsh-es-btn dsh-es-btn--ghost", onClick: refresh }, t("activityRefresh")),
+              h("button", { type: "button", className: "dsh-es-btn dsh-es-btn--ghost", onClick: clearHistory }, t("activityClear")),
+            ),
+          ),
+          data.inFlight.length > 0
+            ? h(
+              "section",
+              { className: "dsh-es-activity-list" },
+              h("span", { className: "dsh-es-hint" }, `${t("activityInFlight")} (${data.inFlight.length})`),
+              ...data.inFlight.map(renderRun),
+            )
+            : null,
+          data.history.length > 0
+            ? h(
+              "section",
+              { className: "dsh-es-activity-list" },
+              h("span", { className: "dsh-es-hint" }, `${t("activityRecent")} (${data.history.length})`),
+              ...data.history.map(renderRun),
+            )
+            : h("p", { className: "dsh-es-hint" }, data.loaded ? t("activityEmpty") : t("loading")),
         );
       }
 
@@ -1553,6 +2357,8 @@
           prefsCard,
           advancedCard,
           actionBar,
+          mode === "section" ? h(CredentialsCard, { key: "creds", t }) : null,
+          mode === "section" ? h(DiagnosticsCard, { key: "diag", t }) : null,
         );
       }
 
@@ -1624,10 +2430,170 @@
           bundlePage,
           "dsh-easysearch: plugin bundle config",
         );
+
+        const rowConfig = function EasySearchRowConfig(props) {
+          if (props && props.view === "summary") {
+            return h(EasySearchRowSummary, { pluginForm, webForm, t });
+          }
+          return h(EasySearchSettingsPage, {
+            ...(props || {}),
+            mode: "bundle",
+            pluginForm,
+            webForm,
+            t,
+          });
+        };
+
+        registerSlot(
+          ctx,
+          "plugins.row.config",
+          {
+            name: "plugins.row.config",
+            key: "dsh-easysearch#dsh-easysearch",
+            locale: NS,
+          },
+          rowConfig,
+          "dsh-easysearch: plugin row config",
+        );
+
+        // Optional slash commands (`/easy-search-engine` popupSelect + `/easy-search` quick action).
+        if (ctx && typeof ctx.inject === "function") {
+          ctx.inject(["commandUi"], (cctx) => {
+            const commandUi = typeof cctx.get === "function" ? cctx.get("commandUi") : cctx.commandUi;
+            if (!commandUi || typeof commandUi.register !== "function") return;
+
+            runEffect(cctx, () => {
+              const disposeEngine = commandUi.register({
+                name: "easy-search-engine",
+                description: () => t("slashSwitchEngine"),
+                available: () => Boolean(pluginForm),
+                ui: {
+                  kind: "popupSelect",
+                  options: async () => {
+                    const snap = readSnapshot(pluginForm);
+                    const cur = draftFromSnapshots(snap, readSnapshot(webForm));
+                    return [
+                      {
+                        id: "preset-auto",
+                        value: "preset:",
+                        label: t("slashPresetAuto"),
+                        description: t("slashPresetAutoDesc"),
+                        active: !cur.engines,
+                      },
+                      {
+                        id: "preset-en",
+                        value: "preset:ddg,bing,github,examcp",
+                        label: t("slashPresetEn"),
+                        description: t("slashPresetEnDesc"),
+                        active: cur.engines === "ddg,bing,github,examcp",
+                      },
+                      {
+                        id: "preset-cn",
+                        value: "preset:baidu,bing,sogouweb,juejin",
+                        label: t("slashPresetCn"),
+                        description: t("slashPresetCnDesc"),
+                        active: cur.engines === "baidu,bing,sogouweb,juejin",
+                      },
+                      {
+                        id: "toggle-fast",
+                        value: cur.fast ? "fast:false" : "fast:true",
+                        label: cur.fast ? t("slashToggleFastOff") : t("slashToggleFastOn"),
+                        description: t("slashToggleFastDesc"),
+                        active: Boolean(cur.fast),
+                      },
+                    ];
+                  },
+                  onSelect: async (option) => {
+                    if (!pluginForm || typeof pluginForm.mutate !== "function" || !option) return;
+                    const snap = readSnapshot(pluginForm);
+                    const val = String(option.value || "");
+                    if (val.startsWith("preset:")) {
+                      const engines = val.slice("preset:".length);
+                      await pluginForm.mutate([{ op: "set", path: ["engines"], value: engines }], snap && snap.revision);
+                    } else if (val === "fast:true" || val === "fast:false") {
+                      await pluginForm.mutate([{ op: "set", path: ["fast"], value: val === "fast:true" }], snap && snap.revision);
+                    }
+                  },
+                },
+              });
+
+              const disposeOpen = commandUi.register({
+                name: "easy-search",
+                description: () => t("slashOpenSettings"),
+                available: () => true,
+                ui: {
+                  kind: "action",
+                  run: () => {
+                    try {
+                      const shortcuts = typeof cctx.get === "function" ? cctx.get("shortcuts") : null;
+                      if (shortcuts && typeof shortcuts.run === "function") {
+                        shortcuts.run("settings.open");
+                      }
+                    } catch {
+                      // Best-effort shortcut trigger; no-op if unavailable.
+                    }
+                  },
+                },
+              });
+
+              return () => {
+                try { disposeEngine && disposeEngine(); } catch { /* ignore */ }
+                try { disposeOpen && disposeOpen(); } catch { /* ignore */ }
+              };
+            }, "dsh-easysearch: slash commands");
+          });
+
+          // Optional right-sidebar live Activity tab (DSH 0.2.2-rc.1+; silently skipped on older hosts).
+          ctx.inject(["sidebarRightTabs"], (sctx) => {
+            const tabs = typeof sctx.get === "function" ? sctx.get("sidebarRightTabs") : sctx.sidebarRightTabs;
+            if (!tabs || typeof tabs.register !== "function") return;
+            const TAB_ID = "dsh-easysearch-activity";
+            const TAB_KIND = "dsh-easysearch-activity";
+
+            runEffect(sctx, () => tabs.register({
+              id: TAB_ID,
+              kind: TAB_KIND,
+              priority: "extension",
+              title: () => t("activityTitle"),
+              guide: [
+                {
+                  id: "easysearch-activity",
+                  order: 35,
+                  title: () => t("activityTitle"),
+                  description: () => t("activitySubtitle"),
+                },
+              ],
+            }), "dsh-easysearch: activity sidebar tab type");
+
+            const ActivityBody = function EasySearchActivityBody(props) {
+              return h(EasySearchActivityPanel, { ...(props || {}), t });
+            };
+            const ActivityHead = function EasySearchActivityHead(props) {
+              return h(EasySearchActivityTitle, { ...(props || {}), t });
+            };
+
+            registerSlot(
+              sctx,
+              "sidebar.right.pane.tab",
+              { name: "sidebar.right.pane.tab", key: TAB_ID },
+              ActivityBody,
+              "dsh-easysearch: activity sidebar body",
+            );
+            registerSlot(
+              sctx,
+              "sidebar.right.pane.tab.title",
+              { name: "sidebar.right.pane.tab.title", key: TAB_ID },
+              ActivityHead,
+              "dsh-easysearch: activity sidebar title",
+            );
+          });
+        }
       }
 
       return {
         NS,
+        BRIDGE_PREFIX,
+        bridgeUrl,
         inject: ["slots", "locale", "configForms"],
         apply,
         validateDraft,
@@ -1637,6 +2603,10 @@
         PLUGIN_DEFAULTS,
         WEB_DEFAULTS,
         EasySearchSettingsPage,
+        EasySearchRowSummary,
+        EasySearchActivityPanel,
+        CredentialsCard,
+        DiagnosticsCard,
         GlobeSearchIcon,
       };
     },

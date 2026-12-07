@@ -30,7 +30,10 @@ function parseJsonOutput(stdout, stderr, code, label) {
 }
 
 /** Build the `WebSearchProvider` registered on `ctx.web`. */
-export function createSearchProvider(rawConfig, { runScript = runEasyWebsearchScript } = {}) {
+export function createSearchProvider(
+  rawConfig,
+  { runScript = runEasyWebsearchScript, getExtraEnv, activity } = {},
+) {
   return {
     id: PROVIDER_ID,
     title: "Easy WebSearch",
@@ -60,19 +63,40 @@ export function createSearchProvider(rawConfig, { runScript = runEasyWebsearchSc
       args.push("--max-per-domain", String(cfg.maxPerDomain));
 
       const wallTimeoutMs = Math.max((effectiveTimeoutSec + 20) * 1000, cfg.fast ? 30_000 : 45_000);
-      const { code, stdout, stderr } = await runScript("search.mjs", args, {
-        signal,
-        timeoutMs: wallTimeoutMs,
-        env: buildChildEnv(cfg),
-      });
-      const payload = parseJsonOutput(stdout, stderr, code, "search");
-      return normalizeSearchResult(payload, maxResults);
+      const extraEnv = typeof getExtraEnv === "function" ? await getExtraEnv() : {};
+      const runId = activity ? activity.begin({ kind: "search", target: query }) : null;
+      try {
+        const { code, stdout, stderr } = await runScript("search.mjs", args, {
+          signal,
+          timeoutMs: wallTimeoutMs,
+          env: buildChildEnv(cfg, extraEnv),
+        });
+        const payload = parseJsonOutput(stdout, stderr, code, "search");
+        const normalized = normalizeSearchResult(payload, maxResults);
+        if (activity && runId) {
+          const engines = Array.isArray(payload?.engines_used)
+            ? payload.engines_used
+            : [...new Set((payload?.results || []).flatMap((r) => (Array.isArray(r?.engines) ? r.engines : [])))];
+          activity.finish(runId, {
+            resultCount: normalized.sources.length,
+            engines,
+            sources: normalized.sources,
+          });
+        }
+        return normalized;
+      } catch (err) {
+        if (activity && runId) activity.fail(runId, err);
+        throw err;
+      }
     },
   };
 }
 
 /** Build the `WebFetchProvider` registered on `ctx.web`. */
-export function createFetchProvider(rawConfig, { runScript = runEasyWebsearchScript } = {}) {
+export function createFetchProvider(
+  rawConfig,
+  { runScript = runEasyWebsearchScript, getExtraEnv, activity } = {},
+) {
   return {
     id: PROVIDER_ID,
     title: "Easy WebSearch",
@@ -111,13 +135,28 @@ export function createFetchProvider(rawConfig, { runScript = runEasyWebsearchScr
       if (cfg.direct) args.push("--direct");
 
       const wallTimeoutMs = Math.max((fetchTimeoutSec * 3 + 15) * 1000, 60_000);
-      const { code, stdout, stderr } = await runScript("fetch.mjs", args, {
-        signal,
-        timeoutMs: wallTimeoutMs,
-        env: buildChildEnv(cfg),
-      });
-      const payload = parseJsonOutput(stdout, stderr, code, "fetch");
-      return normalizeFetchResult(payload, url);
+      const extraEnv = typeof getExtraEnv === "function" ? await getExtraEnv() : {};
+      const runId = activity ? activity.begin({ kind: "fetch", target: url }) : null;
+      try {
+        const { code, stdout, stderr } = await runScript("fetch.mjs", args, {
+          signal,
+          timeoutMs: wallTimeoutMs,
+          env: buildChildEnv(cfg, extraEnv),
+        });
+        const payload = parseJsonOutput(stdout, stderr, code, "fetch");
+        const normalized = normalizeFetchResult(payload, url);
+        if (activity && runId) {
+          activity.finish(runId, {
+            resultCount: 1,
+            via: payload?.via || "direct",
+            sources: [{ url: normalized.url, title: payload?.title || normalized.url }],
+          });
+        }
+        return normalized;
+      } catch (err) {
+        if (activity && runId) activity.fail(runId, err);
+        throw err;
+      }
     },
   };
 }
@@ -183,7 +222,10 @@ function validateDeepResearchArgs(args) {
 }
 
 /** Build the optional `deep_research` native DSH `ToolDefinition`. */
-export function createDeepResearchTool(rawConfig, { runScript = runEasyWebsearchScript } = {}) {
+export function createDeepResearchTool(
+  rawConfig,
+  { runScript = runEasyWebsearchScript, getExtraEnv, activity } = {},
+) {
   return {
     name: "deep_research",
     description:
@@ -304,13 +346,28 @@ export function createDeepResearchTool(rawConfig, { runScript = runEasyWebsearch
       pushCsvSites(cliArgs, "--site", args?.site);
       pushCsvSites(cliArgs, "--exclude-site", args?.exclude_site);
 
-      const { code, stdout, stderr } = await runScript("research.mjs", cliArgs, {
-        signal: exec?.signal,
-        timeoutMs: 115_000,
-        env: buildChildEnv(cfg),
-      });
-      const payload = parseJsonOutput(stdout, stderr, code, "research");
-      return normalizeResearchResult(payload, question);
+      const extraEnv = typeof getExtraEnv === "function" ? await getExtraEnv() : {};
+      const runId = activity ? activity.begin({ kind: "research", target: question }) : null;
+      try {
+        const { code, stdout, stderr } = await runScript("research.mjs", cliArgs, {
+          signal: exec?.signal,
+          timeoutMs: 115_000,
+          env: buildChildEnv(cfg, extraEnv),
+        });
+        const payload = parseJsonOutput(stdout, stderr, code, "research");
+        const normalized = normalizeResearchResult(payload, question);
+        if (activity && runId) {
+          activity.finish(runId, {
+            resultCount: normalized.sources.length,
+            quality: normalized.quality,
+            sources: normalized.sources,
+          });
+        }
+        return normalized;
+      } catch (err) {
+        if (activity && runId) activity.fail(runId, err);
+        throw err;
+      }
     },
   };
 }
