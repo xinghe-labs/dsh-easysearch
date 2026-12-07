@@ -33,6 +33,14 @@
         "timeoutSec",
         "maxFetchChars",
         "enableDeepResearch",
+        "enableAdvancedSearch",
+        "enableDomainSearch",
+        "enableCacheSearch",
+        "showSidebarEntry",
+        "enableSlashCommands",
+        "cacheTtlSec",
+        "excludeSites",
+        "proxyUrl",
         "engines",
         "searxngBaseUrl",
       ]);
@@ -47,6 +55,14 @@
         timeoutSec: 12,
         maxFetchChars: 20000,
         enableDeepResearch: true,
+        enableAdvancedSearch: true,
+        enableDomainSearch: true,
+        enableCacheSearch: true,
+        showSidebarEntry: true,
+        enableSlashCommands: true,
+        cacheTtlSec: 60,
+        excludeSites: "",
+        proxyUrl: "",
         engines: "",
         searxngBaseUrl: "",
       });
@@ -62,6 +78,7 @@
         maxPerDomain: { min: 0, max: 50 },
         timeoutSec: { min: 2, max: 60 },
         maxFetchChars: { min: 500, max: 100000 },
+        cacheTtlSec: { min: 0, max: 300 },
       });
 
       const SEARCH_PROVIDERS = Object.freeze([
@@ -90,6 +107,12 @@
         title: "Easy WebSearch",
         subtitle: "Live search, fetch, and research settings for the native easy-websearch plugin.",
         bundleHint: "Changes apply live — no DSH restart required.",
+        pluginVersion: "Plugin version",
+        checkUpdates: "Check updates",
+        checkingUpdates: "Checking…",
+        upToDate: "Up to date",
+        updateAvailable: "Update available",
+        updateCheckFailed: "Update check failed.",
         webCardTitle: "Active web providers",
         webCardHint: "Choose which providers DSH uses for web_search and web_fetch. Switching applies immediately after Save.",
         currentActive: "Currently active",
@@ -121,12 +144,29 @@
         directHint: "Bypass HTTP(S)_PROXY for every search and fetch request.",
         enableDeepResearch: "Deep research tool",
         enableDeepResearchHint: "Registers deep_research on ctx.tools. Toggling applies live on the next turn — no restart.",
+        enableAdvancedSearch: "Advanced search tool",
+        enableAdvancedSearchHint: "Registers advanced_search (since / site / verticals) on ctx.tools. Applies live on the next turn.",
+        enableDomainSearch: "Domain search tool",
+        enableDomainSearchHint: "Registers the domain_search vertical tool. Applies live on the next turn.",
+        enableCacheSearch: "Cached search tool",
+        enableCacheSearchHint: "Registers the persistent search_cache tool. Applies live on the next turn.",
+        showSidebarEntry: "Sidebar entry",
+        showSidebarEntryHint: "Shows the Easy WebSearch entry in the left sidebar panel list.",
+        enableSlashCommands: "Slash commands",
+        enableSlashCommandsHint: "Registers /easy-search-engine and /easy-search in the command palette.",
         maxPerDomain: "Max results per domain",
         maxPerDomainHint: "Head-of-results cap per domain. 0 = unlimited (0–50).",
         timeoutSec: "Per-engine timeout",
         timeoutSecHint: "Seconds per engine request (2–60).",
         maxFetchChars: "Max fetch characters",
         maxFetchCharsHint: "Maximum characters returned by web_fetch (500–100000).",
+        cacheTtlSec: "Search cache TTL",
+        cacheTtlSecHint: "Seconds to keep in-process search results (0–300). 0 disables the cache.",
+        clearCache: "Clear cache",
+        clearingCache: "Clearing…",
+        cacheClearFailed: "Could not clear the cache.",
+        cacheEntries: "Cached entries",
+        cacheHits: "Hits",
         advancedTitle: "Advanced routing",
         advancedHint: "Optional routing controls for power users.",
         engines: "Engine allowlist",
@@ -136,6 +176,12 @@
         enginesPresetCn: "CN",
         searxngBaseUrl: "SearXNG base URL",
         searxngBaseUrlHint: "Optional self-hosted SearXNG URL. Leave blank to disable. http:// or https:// only.",
+        excludeSites: "Excluded domains",
+        excludeSitesHint: "Comma-separated domains removed from every search result.",
+        excludeSitesClear: "Clear",
+        excludeSitesCnNoise: "CN Noise",
+        proxyUrl: "HTTP(S) proxy",
+        proxyUrlHint: "Optional proxy for search and fetch requests. Leave blank to use the environment.",
         overridden: "Overridden",
         reset: "Reset",
         save: "Save",
@@ -157,6 +203,9 @@
         errMaxPerDomain: "Enter an integer from 0 to 50.",
         errTimeoutSec: "Enter an integer from 2 to 60.",
         errMaxFetchChars: "Enter an integer from 500 to 100000.",
+        errCacheTtl: "Enter an integer from 0 to 300.",
+        errExcludeSites: "Enter a comma-separated list of domains, or leave it blank.",
+        errProxyUrl: "Enter a valid http:// or https:// proxy URL, or leave it blank.",
         errEngines: "Enter a comma-separated string, or leave it blank.",
         errSearxng: "Enter a valid http:// or https:// URL without credentials, or leave it blank.",
         errProvider: "Choose a provider or enter a custom provider id.",
@@ -223,6 +272,76 @@
         activityStatusError: "Error",
         activityStatusAborted: "Aborted",
         activityResults: "results",
+        activityFilterAll: "All",
+        activityFilterSearch: "search",
+        activityFilterFetch: "fetch",
+        activityFilterResearch: "research",
+        activityNoMatch: "No activity matches this filter.",
+        activityStatsTotal: "Total",
+        activityStatsCacheHits: "Cache hits",
+        activityStatsAvg: "Avg",
+        cacheHit: "Cache hit",
+        enginesTitle: "Engine matrix",
+        engineMatrixHint: "Live readiness, cooldowns, and capability flags for every easy-websearch engine.",
+        enginesRefresh: "Refresh",
+        enginesRefreshing: "Refreshing…",
+        enginesLoading: "Loading engines…",
+        enginesLoadFailed: "Could not load the engine matrix.",
+        enginesSummaryTotal: "Total",
+        enginesSummaryReady: "Ready",
+        enginesSummaryCooling: "Cooling",
+        enginesClearAll: "Clear all cooldowns",
+        enginesClearingAll: "Clearing…",
+        enginesFilterPlaceholder: "Filter engines…",
+        enginesFilterAll: "All",
+        enginesFilterKeyless: "Keyless",
+        enginesFilterVertical: "Vertical",
+        enginesFilterKeyed: "Keyed",
+        enginesFilterCooling: "Cooling",
+        enginesEmpty: "No engines match this filter.",
+        enginesTierKeyless: "Keyless",
+        enginesTierVertical: "Vertical",
+        enginesTierKeyed: "Keyed",
+        enginesSince: "since",
+        enginesCoolingFor: "cooling",
+        enginesClearOne: "Clear cooldown",
+        enginesToggleHint: "Click an engine to add or remove it from the allowlist.",
+        enginesAllowlistEmpty: "Auto routing (no allowlist).",
+        enginesClearFailed: "Could not clear the cooldown.",
+        fetchTitle: "Live fetch test",
+        fetchHint: "Fetch a real page through the configured provider and preview the Markdown output.",
+        fetchUrlPlaceholder: "https://example.com",
+        fetchRun: "Test fetch",
+        fetchRunning: "Fetching…",
+        fetchVia: "via",
+        fetchStatus: "HTTP",
+        fetchChars: "chars",
+        fetchDuration: "duration",
+        fetchPreview: "Markdown preview",
+        fetchPreviewTruncated: "Content was truncated by the configured fetch character limit.",
+        fetchNoPreview: "No preview returned.",
+        fetchFailed: "Fetch test failed.",
+        researchCacheTitle: "Local research cache",
+        researchCacheHint: "Pages indexed locally by deep research. Search titles and URLs, or clear the cache.",
+        researchCachePages: "Pages",
+        researchCacheSize: "Size",
+        researchCacheSearchPlaceholder: "Search cached pages…",
+        researchCacheSearching: "Searching…",
+        researchCacheClear: "Clear cache",
+        researchCacheClearing: "Clearing…",
+        researchCacheEmpty: "No cached pages yet.",
+        researchCacheNoMatch: "No cached pages match this query.",
+        researchCachePrompt: "Type a query to preview cached pages.",
+        researchCacheLoadFailed: "Could not load the research cache.",
+        researchCacheClearFailed: "Could not clear the research cache.",
+        researchCacheCleared: "Research cache cleared.",
+        workspaceSubtitle: "Search, engines, diagnostics, and activity in one workspace.",
+        tabSettings: "Settings",
+        tabEngines: "Engines",
+        tabDiagnostics: "Diagnostics & Fetch",
+        tabActivity: "Activity & Cache",
+        cachePanelTitle: "Search cache",
+        cachePanelHint: "In-process search result cache shared by every tool.",
       };
 
       const zh = {
@@ -230,6 +349,12 @@
         title: "Easy WebSearch",
         subtitle: "原生 easy-websearch 插件的搜索、抓取与深度调研设置，修改后即时生效。",
         bundleHint: "所有修改即时生效，无需重启 DSH。",
+        pluginVersion: "插件版本",
+        checkUpdates: "检查更新",
+        checkingUpdates: "检查中…",
+        upToDate: "已是最新版本",
+        updateAvailable: "可更新",
+        updateCheckFailed: "检查更新失败。",
         webCardTitle: "当前网页提供方",
         webCardHint: "选择 DSH 的 web_search 与 web_fetch 使用哪个提供方；保存后立即切换。",
         currentActive: "当前生效",
@@ -261,12 +386,29 @@
         directHint: "所有搜索与抓取请求绕过 HTTP(S)_PROXY。",
         enableDeepResearch: "深度调研工具",
         enableDeepResearchHint: "向 ctx.tools 注册 deep_research；下一轮对话即时生效，无需重启。",
+        enableAdvancedSearch: "高级搜索工具",
+        enableAdvancedSearchHint: "向 ctx.tools 注册 advanced_search（since / site / verticals）；下一轮对话即时生效。",
+        enableDomainSearch: "域名搜索工具",
+        enableDomainSearchHint: "向 ctx.tools 注册 domain_search 垂直工具；下一轮对话即时生效。",
+        enableCacheSearch: "持久缓存搜索工具",
+        enableCacheSearchHint: "向 ctx.tools 注册持久化 search_cache 工具；下一轮对话即时生效。",
+        showSidebarEntry: "侧边栏入口",
+        showSidebarEntryHint: "在左侧边栏面板列表中显示 Easy WebSearch 入口。",
+        enableSlashCommands: "斜杠命令",
+        enableSlashCommandsHint: "注册 /easy-search-engine 与 /easy-search 斜杠命令。",
         maxPerDomain: "单域名结果上限",
         maxPerDomainHint: "融合结果头部每个域名最多保留的条数，0 表示不限制（0–50）。",
         timeoutSec: "单引擎超时",
         timeoutSecHint: "每个引擎请求的超时秒数（2–60）。",
         maxFetchChars: "抓取最大字符数",
         maxFetchCharsHint: "web_fetch 单页最多返回的字符数（500–100000）。",
+        cacheTtlSec: "搜索缓存 TTL",
+        cacheTtlSecHint: "搜索结果在进程内缓存的秒数（0–300）；0 表示关闭缓存。",
+        clearCache: "清空缓存",
+        clearingCache: "清理中…",
+        cacheClearFailed: "清空缓存失败。",
+        cacheEntries: "缓存条目",
+        cacheHits: "命中",
         advancedTitle: "高级路由",
         advancedHint: "面向进阶用户的可选路由控制。",
         engines: "引擎白名单",
@@ -276,6 +418,12 @@
         enginesPresetCn: "中文",
         searxngBaseUrl: "SearXNG 基础地址",
         searxngBaseUrlHint: "可选的自建 SearXNG 地址；留空即禁用，仅支持 http:// 或 https://。",
+        excludeSites: "排除域名",
+        excludeSitesHint: "逗号分隔的域名，会从所有搜索结果中剔除。",
+        excludeSitesClear: "清空",
+        excludeSitesCnNoise: "中文噪音",
+        proxyUrl: "HTTP(S) 代理",
+        proxyUrlHint: "可选，供搜索与抓取请求使用的代理；留空则沿用环境变量。",
         overridden: "已覆盖",
         reset: "重置",
         save: "保存",
@@ -297,6 +445,9 @@
         errMaxPerDomain: "请输入 0–50 的整数。",
         errTimeoutSec: "请输入 2–60 的整数。",
         errMaxFetchChars: "请输入 500–100000 的整数。",
+        errCacheTtl: "请输入 0–300 的整数。",
+        errExcludeSites: "请输入逗号分隔的域名列表，或留空。",
+        errProxyUrl: "请输入有效的 http:// 或 https:// 代理地址，或留空。",
         errEngines: "请输入逗号分隔的字符串，或留空。",
         errSearxng: "请输入不含凭据的 http:// 或 https:// 地址，或留空。",
         errProvider: "请选择提供方，或输入自定义提供方 ID。",
@@ -363,6 +514,76 @@
         activityStatusError: "失败",
         activityStatusAborted: "已中止",
         activityResults: "条结果",
+        activityFilterAll: "全部",
+        activityFilterSearch: "搜索",
+        activityFilterFetch: "抓取",
+        activityFilterResearch: "调研",
+        activityNoMatch: "当前筛选条件下暂无记录。",
+        activityStatsTotal: "总请求",
+        activityStatsCacheHits: "缓存命中",
+        activityStatsAvg: "平均耗时",
+        cacheHit: "命中缓存",
+        enginesTitle: "引擎矩阵",
+        engineMatrixHint: "实时查看每个 easy-websearch 引擎的就绪状态、冷却与能力标记。",
+        enginesRefresh: "刷新",
+        enginesRefreshing: "刷新中…",
+        enginesLoading: "正在加载引擎…",
+        enginesLoadFailed: "加载引擎矩阵失败。",
+        enginesSummaryTotal: "总数",
+        enginesSummaryReady: "就绪",
+        enginesSummaryCooling: "冷却中",
+        enginesClearAll: "清除全部冷却",
+        enginesClearingAll: "清理中…",
+        enginesFilterPlaceholder: "筛选引擎…",
+        enginesFilterAll: "全部",
+        enginesFilterKeyless: "免 Key",
+        enginesFilterVertical: "垂直",
+        enginesFilterKeyed: "需 Key",
+        enginesFilterCooling: "冷却中",
+        enginesEmpty: "当前筛选条件下没有引擎。",
+        enginesTierKeyless: "免 Key",
+        enginesTierVertical: "垂直",
+        enginesTierKeyed: "需 Key",
+        enginesSince: "支持 since",
+        enginesCoolingFor: "冷却中",
+        enginesClearOne: "清除冷却",
+        enginesToggleHint: "点击引擎可将其加入或移出引擎白名单。",
+        enginesAllowlistEmpty: "自动路由（未设置白名单）。",
+        enginesClearFailed: "清除冷却失败。",
+        fetchTitle: "实时抓取实测",
+        fetchHint: "通过当前抓取提供方抓取真实页面，并预览 Markdown 输出。",
+        fetchUrlPlaceholder: "https://example.com",
+        fetchRun: "测试抓取",
+        fetchRunning: "抓取中…",
+        fetchVia: "通道",
+        fetchStatus: "HTTP 状态",
+        fetchChars: "字符数",
+        fetchDuration: "耗时",
+        fetchPreview: "Markdown 预览",
+        fetchPreviewTruncated: "内容已按抓取字符上限截断。",
+        fetchNoPreview: "未返回预览内容。",
+        fetchFailed: "抓取测试失败。",
+        researchCacheTitle: "本地研究缓存",
+        researchCacheHint: "深度调研在本地索引的页面；可搜索标题与 URL，或清空缓存。",
+        researchCachePages: "页面数",
+        researchCacheSize: "体积",
+        researchCacheSearchPlaceholder: "搜索缓存页面…",
+        researchCacheSearching: "搜索中…",
+        researchCacheClear: "清空研究缓存",
+        researchCacheClearing: "清空中…",
+        researchCacheEmpty: "暂无缓存页面。",
+        researchCacheNoMatch: "没有匹配此关键词的缓存页面。",
+        researchCachePrompt: "输入关键词即可预览缓存页面。",
+        researchCacheLoadFailed: "加载研究缓存失败。",
+        researchCacheClearFailed: "清空研究缓存失败。",
+        researchCacheCleared: "研究缓存已清空。",
+        workspaceSubtitle: "在一个工作区中完成搜索、引擎、诊断与活动查看。",
+        tabSettings: "设置",
+        tabEngines: "引擎矩阵",
+        tabDiagnostics: "诊断与实测",
+        tabActivity: "活动与缓存",
+        cachePanelTitle: "搜索缓存",
+        cachePanelHint: "所有工具共享的进程内搜索结果缓存。",
       };
 
       const ERROR_LABEL = {
@@ -370,9 +591,17 @@
         fast: "errBoolean",
         direct: "errBoolean",
         enableDeepResearch: "errBoolean",
+        enableAdvancedSearch: "errBoolean",
+        enableDomainSearch: "errBoolean",
+        enableCacheSearch: "errBoolean",
+        showSidebarEntry: "errBoolean",
+        enableSlashCommands: "errBoolean",
         maxPerDomain: "errMaxPerDomain",
         timeoutSec: "errTimeoutSec",
         maxFetchChars: "errMaxFetchChars",
+        cacheTtlSec: "errCacheTtl",
+        excludeSites: "errExcludeSites",
+        proxyUrl: "errProxyUrl",
         engines: "errEngines",
         searxngBaseUrl: "errSearxng",
         searchProvider: "errProvider",
@@ -380,7 +609,7 @@
       };
 
       const CSS = `
-.dsh-es-root {
+.dsh-es-root, .dsh-es-activity-root, .dsh-es-workspace {
   --dsh-es-bg: var(--dsw-alias-bg-layer-1, #ffffff);
   --dsh-es-bg-2: var(--dsw-alias-bg-layer-2, #f7f7f8);
   --dsh-es-card: var(--dsw-alias-bg-layer-2, #f7f7f8);
@@ -394,6 +623,8 @@
   --dsh-es-error: var(--dsw-alias-state-error-primary, #dc2626);
   --dsh-es-success: var(--dsw-alias-state-success-primary, #16a34a);
   --dsh-es-business: var(--dsw-alias-state-business-primary, #7c3aed);
+}
+.dsh-es-root {
   max-width: 720px;
   margin: 0;
   padding: 2px 0 8px;
@@ -623,6 +854,26 @@
 .dsh-es-result-link:hover { text-decoration: underline; }
 .dsh-es-result-snippet { color: var(--dsh-es-faint); font-size: 11.5px; line-height: 1.4; }
 .dsh-es-row-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.dsh-es-btn--sm { min-height: 26px; padding: 0 10px; font-size: 12px; }
+.dsh-es-header-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.dsh-es-version { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.dsh-es-update-note { font-size: 12px; font-weight: 600; color: var(--dsh-es-faint); }
+.dsh-es-update-note--ok { color: var(--dsh-es-success); }
+.dsh-es-update-note--warn { color: var(--dsh-es-business); }
+.dsh-es-update-note--err { color: var(--dsh-es-error); }
+.dsh-es-update-link { color: var(--dsh-es-brand); font-weight: 600; text-decoration: none; }
+.dsh-es-update-link:hover { text-decoration: underline; }
+.dsh-es-cache-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px dashed var(--dsh-es-border); border-radius: 9px;
+  background: var(--dsh-es-bg);
+}
+.dsh-es-chip[aria-pressed="true"] {
+  border-color: var(--dsh-es-brand); color: var(--dsh-es-brand);
+  background: color-mix(in srgb, var(--dsh-es-brand) 10%, transparent);
+}
+.dsh-es-activity-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.dsh-es-statsbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-es-activity-root {
   display: grid; gap: 12px; padding: 12px; color: var(--dsw-alias-label-primary, #111827);
   font: inherit; font-size: 13px;
@@ -637,6 +888,68 @@
 }
 .dsh-es-activity-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #6b7280); }
 .dsh-es-activity-target { font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
+.dsh-es-workspace {
+  width: 100%; max-width: 1120px; margin: 0 auto; padding: 16px;
+  color: var(--dsh-es-text); font: inherit; font-size: 14px; line-height: 1.5;
+}
+.dsh-es-workspace .dsh-es-root { max-width: none; }
+.dsh-es-workspace-head { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 16px; }
+.dsh-es-workspace-head-copy { min-width: 0; flex: 1 1 auto; }
+.dsh-es-tabs {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px;
+  padding-bottom: 10px; border-bottom: 1px solid var(--dsh-es-border);
+}
+.dsh-es-tab {
+  appearance: none; border: 1px solid transparent; border-radius: 8px;
+  padding: 7px 12px; background: transparent; color: var(--dsh-es-muted);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.dsh-es-tab:hover { color: var(--dsh-es-text); background: var(--dsh-es-bg-2); }
+.dsh-es-tab[aria-selected="true"] {
+  color: var(--dsh-es-brand); border-color: color-mix(in srgb, var(--dsh-es-brand) 30%, transparent);
+  background: color-mix(in srgb, var(--dsh-es-brand) 10%, transparent);
+}
+.dsh-es-tab:focus-visible { outline: 2px solid var(--dsh-es-brand); outline-offset: 2px; }
+.dsh-es-tabpanel[hidden] { display: none !important; }
+.dsh-es-matrix-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsh-es-matrix-toolbar .dsh-es-input { flex: 1 1 180px; min-width: 140px; }
+.dsh-es-matrix-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px; max-height: 420px; overflow-y: auto; padding: 2px;
+}
+.dsh-es-engine-card {
+  display: grid; gap: 6px; padding: 8px;
+  border: 1px solid var(--dsh-es-border); border-radius: 9px; background: var(--dsh-es-bg);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.dsh-es-engine-card:hover { border-color: color-mix(in srgb, var(--dsh-es-brand) 35%, var(--dsh-es-border)); }
+.dsh-es-engine-card[data-selected="true"] {
+  border-color: var(--dsh-es-brand);
+  background: color-mix(in srgb, var(--dsh-es-brand) 8%, var(--dsh-es-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsh-es-brand) 28%, transparent);
+}
+.dsh-es-engine-card-main {
+  appearance: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  width: 100%; padding: 0; border: 0; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.dsh-es-engine-card-main:focus-visible { outline: 2px solid var(--dsh-es-brand); outline-offset: 2px; border-radius: 4px; }
+.dsh-es-engine-card-main .dsh-es-engine-name { flex: 1 1 auto; min-width: 0; }
+.dsh-es-engine-cooling { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dsh-es-chip--tiny { padding: 1px 7px; font-size: 11px; }
+.dsh-es-subhead { margin: 0; font-size: 13px; font-weight: 650; }
+.dsh-es-section-divider { border: 0; border-top: 1px dashed var(--dsh-es-border); margin: 2px 0; }
+.dsh-es-fetch-preview {
+  margin: 0; max-height: 320px; overflow: auto; padding: 10px;
+  border: 1px solid var(--dsh-es-border); border-radius: 8px; background: var(--dsh-es-bg);
+  color: var(--dsh-es-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.dsh-es-cache-search { display: flex; align-items: center; gap: 8px; }
+.dsh-es-cache-search .dsh-es-input { flex: 1 1 auto; }
+.dsh-es-cache-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.dsh-es-sidebar-entry { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 600px) {
   .dsh-es-cred-row { grid-template-columns: 1fr; }
   .dsh-es-test-form { grid-template-columns: 1fr; }
@@ -700,17 +1013,20 @@
       }
 
       function normalizeFieldValue(key, value) {
-        if (key === "maxPerDomain" || key === "timeoutSec" || key === "maxFetchChars") {
+        if (key === "maxPerDomain" || key === "timeoutSec" || key === "maxFetchChars" || key === "cacheTtlSec") {
           if (value === null || value === undefined || value === "") return Number.NaN;
           return Number(value);
         }
-        if (key === "fast" || key === "direct" || key === "enableDeepResearch") {
+        if (key === "fast" || key === "direct" || key === "enableDeepResearch" || key === "enableAdvancedSearch"
+          || key === "enableDomainSearch" || key === "enableCacheSearch"
+          || key === "showSidebarEntry" || key === "enableSlashCommands") {
           if (typeof value === "boolean") return value;
           if (value === "true") return true;
           if (value === "false") return false;
           return value;
         }
         if (key === "defaultLang" || key === "engines" || key === "searxngBaseUrl"
+          || key === "excludeSites" || key === "proxyUrl"
           || key === "searchProvider" || key === "fetchProvider") {
           return String(value ?? "").trim();
         }
@@ -742,7 +1058,8 @@
         if (lang !== "auto" && lang !== "zh" && lang !== "en") {
           errors.defaultLang = "defaultLang must be auto, zh, or en.";
         }
-        for (const key of ["fast", "direct", "enableDeepResearch"]) {
+        for (const key of ["fast", "direct", "enableDeepResearch", "enableAdvancedSearch",
+          "enableDomainSearch", "enableCacheSearch", "showSidebarEntry", "enableSlashCommands"]) {
           if (typeof draft[key] !== "boolean") {
             errors[key] = `${key} must be a boolean.`;
           }
@@ -775,6 +1092,26 @@
             if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")
               || parsed.username || parsed.password) {
               errors.searxngBaseUrl = "searxngBaseUrl must be an http(s) URL without credentials.";
+            }
+          }
+        }
+        if (typeof draft.excludeSites !== "string") {
+          errors.excludeSites = "excludeSites must be a string.";
+        }
+        if (typeof draft.proxyUrl !== "string") {
+          errors.proxyUrl = "proxyUrl must be a string.";
+        } else {
+          const proxyText = draft.proxyUrl.trim();
+          if (proxyText) {
+            let parsedProxy;
+            try {
+              parsedProxy = new URL(proxyText);
+            } catch {
+              parsedProxy = null;
+            }
+            if (!parsedProxy || (parsedProxy.protocol !== "http:" && parsedProxy.protocol !== "https:")
+              || !parsedProxy.hostname) {
+              errors.proxyUrl = "proxyUrl must be an http(s) URL.";
             }
           }
         }
@@ -982,6 +1319,176 @@
         return Array.isArray(children) ? children : [children];
       }
 
+      function firstString(source, keys) {
+        if (!isObject(source)) return "";
+        for (const key of keys) {
+          const value = source[key];
+          if (typeof value === "string" && value.trim()) return value.trim();
+          if (typeof value === "number" && Number.isFinite(value)) return String(value);
+        }
+        return "";
+      }
+
+      function firstNumber(source, keys, fallback) {
+        const miss = fallback === undefined ? null : fallback;
+        if (!isObject(source)) return miss;
+        for (const key of keys) {
+          const value = source[key];
+          if (value === null || value === undefined || value === "") continue;
+          const num = Number(value);
+          if (Number.isFinite(num)) return num;
+        }
+        return miss;
+      }
+
+      function parseAllowlist(value) {
+        return String(value || "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+
+      function toggleAllowlist(value, name) {
+        const target = String(name || "").trim();
+        if (!target) return String(value || "");
+        const list = parseAllowlist(value);
+        const index = list.findIndex((item) => item.toLowerCase() === target.toLowerCase());
+        if (index >= 0) list.splice(index, 1);
+        else list.push(target);
+        return list.join(",");
+      }
+
+      function normalizeEngineRow(raw) {
+        if (!raw) return null;
+        if (typeof raw === "string") {
+          const name = raw.trim();
+          return name ? { name, tier: "", since: false, cooling: false, coolingSec: 0 } : null;
+        }
+        if (!isObject(raw)) return null;
+        const name = firstString(raw, ["name", "engine", "id", "slug"]);
+        if (!name) return null;
+        const tier = firstString(raw, ["tier", "kind", "category", "type"]).toLowerCase();
+        const since = raw.since === true || raw.since === "true"
+          || raw.supportsSince === true || raw.sinceSupported === true;
+        const coolingUntil = firstNumber(raw, ["coolingUntil", "cooldownUntil", "until"]);
+        let coolingMs = firstNumber(raw, ["coolingMs", "cooldownMs", "remainingMs", "coolingRemainingMs"]);
+        if (coolingMs === null && coolingUntil !== null) coolingMs = Math.max(0, coolingUntil - Date.now());
+        let coolingSec = firstNumber(raw, ["cooldownRemainingSec", "coolingSec", "cooldownSec", "remainingSec", "coolingSeconds"]);
+        if (coolingSec === null && coolingMs !== null) coolingSec = Math.ceil(coolingMs / 1000);
+        if (coolingSec === null) coolingSec = 0;
+        const cooling = raw.cooling === true || raw.cooling === "true" || raw.cooling === "cooling"
+          || coolingSec > 0;
+        return {
+          name,
+          tier,
+          since,
+          cooling,
+          coolingSec: cooling ? Math.max(1, Math.ceil(coolingSec)) : 0,
+        };
+      }
+
+      function engineRowsFromResponse(res) {
+        const raw = Array.isArray(res && res.engines) ? res.engines
+          : Array.isArray(res && res.items) ? res.items
+            : Array.isArray(res && res.matrix) ? res.matrix
+              : Array.isArray(res && res.rows) ? res.rows
+                : Array.isArray(res) ? res : [];
+        const rows = [];
+        const seen = new Set();
+        for (const item of raw) {
+          const row = normalizeEngineRow(item);
+          if (!row || seen.has(row.name)) continue;
+          seen.add(row.name);
+          rows.push(row);
+        }
+        return rows;
+      }
+
+      function engineSummaryFromResponse(res, rows) {
+        const summary = isObject(res && res.summary) ? res.summary : {};
+        const total = firstNumber(summary, ["total", "count"]);
+        const ready = firstNumber(summary, ["ready", "readyCount", "ok"]);
+        const cooling = firstNumber(summary, ["cooling", "coolingCount"]);
+        const directReady = firstNumber(res, ["readyCount", "ready"]);
+        const directCooling = firstNumber(res, ["coolingCount", "cooling"]);
+        return {
+          total: total === null ? (firstNumber(res, ["total"]) ?? rows.length) : total,
+          ready: ready === null
+            ? (directReady === null ? rows.filter((row) => !row.cooling).length : directReady)
+            : ready,
+          cooling: cooling === null
+            ? (directCooling === null ? rows.filter((row) => row.cooling).length : directCooling)
+            : cooling,
+        };
+      }
+
+      function engineTierGroup(tier) {
+        if (tier === "vertical") return "vertical";
+        if (tier === "keyed" || tier === "self-hosted" || tier === "local-cli") return "keyed";
+        return "keyless";
+      }
+
+      function engineMatchesFilter(row, filter, query) {
+        if (filter === "cooling") {
+          if (!row.cooling) return false;
+        } else if (filter !== "all" && engineTierGroup(row.tier) !== filter) {
+          return false;
+        }
+        if (query) {
+          const haystack = `${row.name} ${row.tier}`.toLowerCase();
+          if (!haystack.includes(query)) return false;
+        }
+        return true;
+      }
+
+      function cachePagesFromResponse(res) {
+        const raw = Array.isArray(res && res.pages) ? res.pages
+          : Array.isArray(res && res.matches) ? res.matches
+            : Array.isArray(res && res.results) ? res.results
+              : Array.isArray(res && res.items) ? res.items
+                : Array.isArray(res) ? res : [];
+        const pages = [];
+        for (let index = 0; index < raw.length; index += 1) {
+          const item = raw[index];
+          if (!item) continue;
+          if (typeof item === "string") {
+            pages.push({ key: `${item}#${index}`, title: item, url: item, snippet: "" });
+            continue;
+          }
+          if (!isObject(item)) continue;
+          const url = firstString(item, ["url", "href", "link"]);
+          const title = firstString(item, ["title", "name", "heading"]) || url;
+          const snippet = firstString(item, ["snippet", "summary", "excerpt", "description"]);
+          if (!title && !url) continue;
+          pages.push({ key: url || `${title}#${index}`, title: title || url, url, snippet });
+        }
+        return pages;
+      }
+
+      function cacheSummaryFromResponse(res, pages) {
+        const stats = isObject(res && res.stats) ? res.stats : {};
+        const count = firstNumber(stats, ["pages", "pageCount", "count", "total", "entries"]);
+        const directCount = firstNumber(res, ["totalIndexed", "pageCount", "count", "total", "indexedPages"]);
+        const sizeBytes = firstNumber(stats, ["sizeBytes", "bytes", "totalBytes"]);
+        const directBytes = firstNumber(res, ["sizeBytes", "bytes"]);
+        const sizeKb = firstNumber(stats, ["sizeKb", "kb", "kilobytes"]);
+        const directKb = firstNumber(res, ["sizeKb", "kb"]);
+        const bytes = sizeBytes === null ? directBytes : sizeBytes;
+        let kb = sizeKb === null ? directKb : sizeKb;
+        if (kb === null && bytes !== null) kb = bytes / 1024;
+        return {
+          count: count === null ? (directCount === null ? pages.length : directCount) : count,
+          sizeKb: kb === null ? 0 : Math.max(0, kb),
+        };
+      }
+
+      function formatCacheSize(kb) {
+        const value = Number(kb);
+        if (!Number.isFinite(value) || value <= 0) return "0 KB";
+        if (value >= 1024) return `${(value / 1024).toFixed(1)} MB`;
+        return `${value.toFixed(1)} KB`;
+      }
+
       function GlobeSearchIcon(props) {
         const size = props && Number.isFinite(props.size) ? props.size : 16;
         return h(
@@ -1183,6 +1690,167 @@
         );
       }
 
+      const FALLBACK_VERSION = "v0.1.5";
+
+      function versionLabel(value) {
+        const text = String(value ?? "").trim();
+        if (!text) return FALLBACK_VERSION;
+        return /^v/i.test(text) ? text : `v${text}`;
+      }
+
+      function VersionBadge(props) {
+        const t = tOf(props);
+        const versionState = useState({ version: FALLBACK_VERSION, loaded: false });
+        const updateState = useState({ running: false, result: null, error: "" });
+        const version = versionState[0] || { version: FALLBACK_VERSION, loaded: false };
+        const setVersion = typeof versionState[1] === "function" ? versionState[1] : noop;
+        const update = updateState[0] || { running: false, result: null, error: "" };
+        const setUpdate = typeof updateState[1] === "function" ? updateState[1] : noop;
+
+        useEffect(() => {
+          let cancelled = false;
+          bridgePost("status", {}).then((res) => {
+            if (cancelled || !res || !res.ok) return;
+            setVersion({ version: versionLabel(res.version), loaded: true });
+          });
+          return () => { cancelled = true; };
+        }, []);
+
+        const checkUpdates = async () => {
+          if (update.running) return;
+          setUpdate({ running: true, result: null, error: "" });
+          const res = await bridgePost("check-update", {});
+          if (res && res.ok) {
+            setUpdate({
+              running: false,
+              result: {
+                latest: versionLabel(res.latestVersion || res.currentVersion),
+                updateAvailable: Boolean(res.updateAvailable),
+                releaseUrl: typeof res.releaseUrl === "string" ? res.releaseUrl : "",
+              },
+              error: "",
+            });
+          } else {
+            setUpdate({ running: false, result: null, error: (res && res.error) || t("updateCheckFailed") });
+          }
+        };
+
+        const result = update.result;
+        const note = update.error
+          ? { kind: "err", text: update.error }
+          : result
+            ? result.updateAvailable
+              ? { kind: "warn", text: t("updateAvailable") }
+              : { kind: "ok", text: t("upToDate") }
+            : null;
+
+        return h(
+          "div",
+          { className: "dsh-es-header-meta" },
+          h(
+            "span",
+            { className: "dsh-es-pill dsh-es-version", "aria-label": t("pluginVersion"), title: version.version },
+            version.version,
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "dsh-es-btn dsh-es-btn--secondary dsh-es-btn--sm",
+              disabled: update.running,
+              onClick: checkUpdates,
+            },
+            update.running ? t("checkingUpdates") : t("checkUpdates"),
+          ),
+          note
+            ? h(
+              "span",
+              {
+                className: `dsh-es-update-note dsh-es-update-note--${note.kind}`,
+                role: note.kind === "err" ? "alert" : "status",
+                "aria-live": note.kind === "err" ? "assertive" : "polite",
+              },
+              note.text,
+              result && result.updateAvailable
+                ? h(
+                  "span",
+                  null,
+                  ": ",
+                  result.releaseUrl
+                    ? h(
+                      "a",
+                      {
+                        className: "dsh-es-update-link",
+                        href: result.releaseUrl,
+                        target: "_blank",
+                        rel: "noreferrer noopener",
+                      },
+                      result.latest,
+                    )
+                    : result.latest,
+                )
+                : null,
+            )
+            : null,
+        );
+      }
+
+      function CacheControls(props) {
+        const t = tOf(props);
+        const state = useState({ loaded: false, stats: null, running: false, error: "" });
+        const data = state[0] || { loaded: false, stats: null, running: false, error: "" };
+        const setData = typeof state[1] === "function" ? state[1] : noop;
+
+        useEffect(() => {
+          let cancelled = false;
+          bridgePost("status", {}).then((res) => {
+            if (cancelled || !res || !res.ok) return;
+            setData({ loaded: true, stats: res.cacheStats || null, running: false, error: "" });
+          });
+          return () => { cancelled = true; };
+        }, []);
+
+        const clearCache = async () => {
+          if (data.running) return;
+          setData({ ...data, running: true, error: "" });
+          const res = await bridgePost("cache-clear", {});
+          if (res && res.ok) {
+            setData({ loaded: true, stats: res.cacheStats || null, running: false, error: "" });
+          } else {
+            setData({ ...data, running: false, error: (res && res.error) || t("cacheClearFailed") });
+          }
+        };
+
+        const stats = data.stats || {};
+        const size = Number.isFinite(Number(stats.size)) ? Number(stats.size) : 0;
+        const max = Number.isFinite(Number(stats.maxEntries)) ? Number(stats.maxEntries) : 0;
+        const hits = Number.isFinite(Number(stats.hits)) ? Number(stats.hits) : 0;
+
+        return h(
+          "div",
+          { className: "dsh-es-cache-row" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "dsh-es-btn dsh-es-btn--ghost dsh-es-btn--sm",
+              disabled: data.running,
+              onClick: clearCache,
+            },
+            data.running ? t("clearingCache") : t("clearCache"),
+          ),
+          data.stats
+            ? h(
+              "div",
+              { className: "dsh-es-metrics", "aria-live": "polite" },
+              h("span", { className: "dsh-es-metric" }, h("strong", null, `${size}/${max}`), t("cacheEntries")),
+              h("span", { className: "dsh-es-metric" }, h("strong", null, hits), t("cacheHits")),
+            )
+            : h("span", { className: "dsh-es-hint" }, t("loading")),
+          data.error ? h("p", { className: "dsh-es-error", role: "alert" }, data.error) : null,
+        );
+      }
+
       function CredentialsCard(props) {
         const t = tOf(props);
         const credsState = useState({ loaded: false, available: false, items: [], error: "" });
@@ -1375,6 +2043,243 @@
         );
       }
 
+      const ENGINE_FILTERS = Object.freeze([
+        { value: "all", labelKey: "enginesFilterAll" },
+        { value: "keyless", labelKey: "enginesFilterKeyless" },
+        { value: "vertical", labelKey: "enginesFilterVertical" },
+        { value: "keyed", labelKey: "enginesFilterKeyed" },
+        { value: "cooling", labelKey: "enginesFilterCooling" },
+      ]);
+
+      function engineTierClass(tier) {
+        const group = engineTierGroup(tier);
+        if (group === "keyless") return "dsh-es-pill dsh-es-pill--ok";
+        if (group === "vertical") return "dsh-es-pill dsh-es-pill--warn";
+        return "dsh-es-pill";
+      }
+
+      function engineTierLabel(tier, t) {
+        const group = engineTierGroup(tier);
+        if (group === "keyless") return t("enginesTierKeyless");
+        if (group === "vertical") return t("enginesTierVertical");
+        return t("enginesTierKeyed");
+      }
+
+      function EngineMatrixCard(props) {
+        const t = tOf(props);
+        const dataState = useState({
+          loaded: false,
+          running: false,
+          rows: [],
+          summary: { total: 0, ready: 0, cooling: 0 },
+          error: "",
+        });
+        const filterState = useState("all");
+        const queryState = useState("");
+        const clearState = useState({ all: false, one: "" });
+
+        const data = dataState[0] || { loaded: false, running: false, rows: [], summary: { total: 0, ready: 0, cooling: 0 }, error: "" };
+        const setData = typeof dataState[1] === "function" ? dataState[1] : noop;
+        const filter = filterState[0] || "all";
+        const setFilter = typeof filterState[1] === "function" ? filterState[1] : noop;
+        const query = String(queryState[0] || "");
+        const setQuery = typeof queryState[1] === "function" ? queryState[1] : noop;
+        const clearing = clearState[0] || { all: false, one: "" };
+        const setClearing = typeof clearState[1] === "function" ? clearState[1] : noop;
+
+        const applyResponse = (res) => {
+          if (res && res.ok) {
+            const rows = engineRowsFromResponse(res);
+            setData({
+              loaded: true,
+              running: false,
+              rows,
+              summary: engineSummaryFromResponse(res, rows),
+              error: "",
+            });
+          } else {
+            setData({
+              loaded: true,
+              running: false,
+              rows: [],
+              summary: { total: 0, ready: 0, cooling: 0 },
+              error: (res && res.error) || t("enginesLoadFailed"),
+            });
+          }
+        };
+
+        const refresh = async () => {
+          if (data.running) return;
+          setData((prev) => ({ ...prev, running: true, error: "" }));
+          const res = await bridgePost("engines", {});
+          applyResponse(res);
+        };
+
+        useEffect(() => {
+          let alive = true;
+          bridgePost("engines", {}).then((res) => {
+            if (alive) applyResponse(res);
+          });
+          return () => { alive = false; };
+        }, []);
+
+        const clearAll = async () => {
+          if (clearing.all) return;
+          setClearing({ all: true, one: "" });
+          const res = await bridgePost("cooldown-clear", {});
+          setClearing({ all: false, one: "" });
+          if (res && res.ok) {
+            const next = await bridgePost("engines", {});
+            applyResponse(next);
+          } else {
+            setData((prev) => ({ ...prev, error: (res && res.error) || t("enginesClearFailed") }));
+          }
+        };
+
+        const clearOne = async (name) => {
+          if (clearing.one) return;
+          setClearing({ all: false, one: name });
+          const res = await bridgePost("cooldown-clear", { engine: name });
+          setClearing({ all: false, one: "" });
+          if (res && res.ok) {
+            const next = await bridgePost("engines", {});
+            applyResponse(next);
+          } else {
+            setData((prev) => ({ ...prev, error: (res && res.error) || t("enginesClearFailed") }));
+          }
+        };
+
+        const canToggle = typeof props.onToggleEngine === "function" && !props.disabled;
+        const selectedNames = new Set(parseAllowlist(props.allowlist).map((name) => name.toLowerCase()));
+        const normalizedQuery = query.trim().toLowerCase();
+        const visibleRows = data.rows.filter((row) => engineMatchesFilter(row, filter, normalizedQuery));
+        const summary = data.summary || { total: 0, ready: 0, cooling: 0 };
+
+        return h(
+          SettingsCard,
+          {
+            titleId: "section-engines-title",
+            title: t("enginesTitle"),
+            hint: t("engineMatrixHint"),
+            actions: h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--secondary dsh-es-btn--sm",
+                disabled: data.running,
+                onClick: refresh,
+              },
+              data.running ? t("enginesRefreshing") : t("enginesRefresh"),
+            ),
+          },
+          h(
+            "div",
+            { className: "dsh-es-metrics", "aria-live": "polite" },
+            h("span", { className: "dsh-es-metric" }, h("strong", null, summary.total), t("enginesSummaryTotal")),
+            h("span", { className: "dsh-es-metric" }, h("strong", null, summary.ready), t("enginesSummaryReady")),
+            h("span", { className: "dsh-es-metric" }, h("strong", null, summary.cooling), t("enginesSummaryCooling")),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--ghost dsh-es-btn--sm",
+                disabled: clearing.all || summary.cooling === 0,
+                onClick: clearAll,
+              },
+              clearing.all ? t("enginesClearingAll") : t("enginesClearAll"),
+            ),
+          ),
+          h(
+            "div",
+            { className: "dsh-es-matrix-toolbar" },
+            h("input", {
+              type: "search",
+              className: "dsh-es-input",
+              value: query,
+              placeholder: t("enginesFilterPlaceholder"),
+              "aria-label": t("enginesFilterPlaceholder"),
+              onChange: (ev) => setQuery(ev.target.value),
+            }),
+            h(
+              "div",
+              { className: "dsh-es-chips", role: "group", "aria-label": t("enginesFilterPlaceholder") },
+              ...ENGINE_FILTERS.map((entry) => h(
+                "button",
+                {
+                  key: entry.value,
+                  type: "button",
+                  className: "dsh-es-chip",
+                  "aria-pressed": filter === entry.value ? "true" : "false",
+                  onClick: () => setFilter(entry.value),
+                },
+                t(entry.labelKey),
+              )),
+            ),
+          ),
+          data.error ? h("p", { className: "dsh-es-error", role: "alert" }, data.error) : null,
+          !data.loaded
+            ? h("p", { className: "dsh-es-hint" }, t("enginesLoading"))
+            : visibleRows.length === 0
+              ? h("p", { className: "dsh-es-hint" }, t("enginesEmpty"))
+              : h(
+                "div",
+                { className: "dsh-es-matrix-grid" },
+                ...visibleRows.map((row) => {
+                  const selected = selectedNames.has(row.name.toLowerCase());
+                  const busy = clearing.one === row.name;
+                  return h(
+                    "div",
+                    {
+                      key: row.name,
+                      className: "dsh-es-engine-card",
+                      "data-selected": selected ? "true" : "false",
+                    },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "dsh-es-engine-card-main",
+                        "aria-pressed": selected ? "true" : "false",
+                        disabled: !canToggle,
+                        title: t("enginesToggleHint"),
+                        onClick: () => {
+                          if (canToggle) props.onToggleEngine(row.name);
+                        },
+                      },
+                      h("span", { className: "dsh-es-engine-name" }, row.name),
+                      h("span", { className: engineTierClass(row.tier) }, engineTierLabel(row.tier, t)),
+                      row.since ? h("span", { className: "dsh-es-badge" }, t("enginesSince")) : null,
+                    ),
+                    row.cooling
+                      ? h(
+                        "div",
+                        { className: "dsh-es-engine-cooling" },
+                        h(
+                          "span",
+                          { className: "dsh-es-pill dsh-es-pill--warn" },
+                          `${t("enginesCoolingFor")} (${row.coolingSec}s)`,
+                        ),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "dsh-es-chip dsh-es-chip--tiny",
+                            disabled: Boolean(clearing.one) || clearing.all,
+                            "aria-label": `${t("enginesClearOne")}: ${row.name}`,
+                            title: t("enginesClearOne"),
+                            onClick: () => clearOne(row.name),
+                          },
+                          busy ? "…" : "×",
+                        ),
+                      )
+                      : null,
+                  );
+                }),
+              ),
+          h("p", { className: "dsh-es-hint" }, t("enginesToggleHint")),
+        );
+      }
+
       function DiagnosticsCard(props) {
         const t = tOf(props);
         const docState = useState({ running: false, report: null, error: "" });
@@ -1382,6 +2287,12 @@
         const queryState = useState("DeepSeek Harness");
         const engineState = useState("");
         const testState = useState({ running: false, result: null, error: "" });
+        const fetchUrlState = useState("https://example.com");
+        const fetchState = useState({ running: false, result: null, error: "" });
+        const cacheState = useState({ loaded: false, running: false, summary: { count: 0, sizeKb: 0 }, pages: [], error: "" });
+        const cacheQueryState = useState("");
+        const cacheFirstQueryState = useState(true);
+        const cacheRequestState = useState({ seq: 0 });
 
         const doc = docState[0];
         const setDoc = typeof docState[1] === "function" ? docState[1] : noop;
@@ -1393,6 +2304,17 @@
         const setTestEngine = typeof engineState[1] === "function" ? engineState[1] : noop;
         const testRes = testState[0];
         const setTestRes = typeof testState[1] === "function" ? testState[1] : noop;
+        const fetchUrl = String(fetchUrlState[0] || "");
+        const setFetchUrl = typeof fetchUrlState[1] === "function" ? fetchUrlState[1] : noop;
+        const fetchRes = fetchState[0] || { running: false, result: null, error: "" };
+        const setFetchRes = typeof fetchState[1] === "function" ? fetchState[1] : noop;
+        const researchCache = cacheState[0] || { loaded: false, running: false, summary: { count: 0, sizeKb: 0 }, pages: [], error: "" };
+        const setResearchCache = typeof cacheState[1] === "function" ? cacheState[1] : noop;
+        const cacheQuery = String(cacheQueryState[0] || "");
+        const setCacheQuery = typeof cacheQueryState[1] === "function" ? cacheQueryState[1] : noop;
+        const cacheFirstQuery = Boolean(cacheFirstQueryState[0]);
+        const setCacheFirstQuery = typeof cacheFirstQueryState[1] === "function" ? cacheFirstQueryState[1] : noop;
+        const cacheRequestRef = cacheRequestState[0] || { seq: 0 };
 
         const runDoctorCheck = async () => {
           if (doc.running) return;
@@ -1423,6 +2345,238 @@
         const report = doc.report;
         const summary = (report && report.summary) || {};
         const tr = testRes.result;
+
+        const loadResearchCache = async (queryText) => {
+          const text = String(queryText || "").trim();
+          const seq = cacheRequestRef.seq + 1;
+          cacheRequestRef.seq = seq;
+          const res = await bridgePost("research-cache", text ? { query: text } : {});
+          if (seq !== cacheRequestRef.seq) return;
+          if (res && res.ok) {
+            const pages = cachePagesFromResponse(res);
+            setResearchCache({
+              loaded: true,
+              running: false,
+              summary: cacheSummaryFromResponse(res, pages),
+              pages,
+              error: "",
+            });
+          } else {
+            setResearchCache({
+              loaded: true,
+              running: false,
+              summary: { count: 0, sizeKb: 0 },
+              pages: [],
+              error: (res && res.error) || t("researchCacheLoadFailed"),
+            });
+          }
+        };
+
+        useEffect(() => {
+          if (cacheFirstQuery) {
+            setCacheFirstQuery(false);
+            return undefined;
+          }
+          const timer = setTimeout(() => {
+            setResearchCache((prev) => ({ ...prev, running: true, error: "" }));
+            loadResearchCache(cacheQuery);
+          }, 300);
+          return () => clearTimeout(timer);
+        }, [cacheQuery]);
+
+        useEffect(() => {
+          let alive = true;
+          bridgePost("research-cache", {}).then((res) => {
+            if (!alive) return;
+            if (res && res.ok) {
+              const pages = cachePagesFromResponse(res);
+              setResearchCache({
+                loaded: true,
+                running: false,
+                summary: cacheSummaryFromResponse(res, pages),
+                pages,
+                error: "",
+              });
+            } else {
+              setResearchCache({
+                loaded: true,
+                running: false,
+                summary: { count: 0, sizeKb: 0 },
+                pages: [],
+                error: (res && res.error) || t("researchCacheLoadFailed"),
+              });
+            }
+          });
+          return () => { alive = false; };
+        }, []);
+
+        const runFetchTest = async () => {
+          const url = String(fetchUrl || "").trim();
+          if (fetchRes.running || !url) return;
+          setFetchRes({ running: true, result: null, error: "" });
+          const res = await bridgePost("test-fetch", { url });
+          if (res && res.ok !== false && res.status !== 0) {
+            setFetchRes({ running: false, result: res, error: "" });
+          } else {
+            setFetchRes({ running: false, result: null, error: (res && res.error) || t("fetchFailed") });
+          }
+        };
+
+        const clearResearchCache = async () => {
+          if (researchCache.running) return;
+          setResearchCache({ ...researchCache, running: true, error: "" });
+          const res = await bridgePost("research-cache-clear", {});
+          if (res && res.ok) {
+            setCacheQuery("");
+            await loadResearchCache("");
+          } else {
+            setResearchCache({ ...researchCache, running: false, error: (res && res.error) || t("researchCacheClearFailed") });
+          }
+        };
+
+        const fetchResult = fetchRes.result;
+        const fetchVia = fetchResult ? firstString(fetchResult, ["via", "provider", "engine"]) : "";
+        const fetchStatus = fetchResult ? firstNumber(fetchResult, ["statusCode", "httpStatus", "status"]) : null;
+        const fetchChars = fetchResult ? firstNumber(fetchResult, ["chars", "length", "charCount", "size"]) : null;
+        const fetchMs = fetchResult ? firstNumber(fetchResult, ["durationMs", "ms", "elapsedMs"]) : null;
+        const fetchPreview = fetchResult ? firstString(fetchResult, ["preview", "markdown", "content", "text"]) : "";
+        const fetchPreviewTruncated = Boolean(fetchResult && (fetchResult.truncated === true || fetchResult.previewTruncated === true))
+          || fetchPreview.length > 20000;
+        const fetchPreviewText = fetchPreview.length > 20000 ? fetchPreview.slice(0, 20000) : fetchPreview;
+        const cacheSummary = researchCache.summary || { count: 0, sizeKb: 0 };
+
+        const fetchSection = h(
+          "div",
+          { className: "dsh-es-stack" },
+          h("hr", { className: "dsh-es-section-divider" }),
+          h("h4", { className: "dsh-es-subhead" }, t("fetchTitle")),
+          h("p", { className: "dsh-es-hint" }, t("fetchHint")),
+          h(
+            "div",
+            { className: "dsh-es-test-form dsh-es-fetch-form" },
+            h("input", {
+              type: "url",
+              className: "dsh-es-input",
+              value: fetchUrl,
+              placeholder: t("fetchUrlPlaceholder"),
+              disabled: fetchRes.running,
+              "aria-label": t("fetchUrlPlaceholder"),
+              onChange: (ev) => setFetchUrl(ev.target.value),
+            }),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--primary",
+                disabled: fetchRes.running || !String(fetchUrl || "").trim(),
+                onClick: runFetchTest,
+              },
+              fetchRes.running ? t("fetchRunning") : t("fetchRun"),
+            ),
+          ),
+          fetchRes.error ? h("p", { className: "dsh-es-error", role: "alert" }, fetchRes.error) : null,
+          fetchResult
+            ? h(
+              "div",
+              { className: "dsh-es-test-box" },
+              h(
+                "div",
+                { className: "dsh-es-test-head" },
+                fetchVia ? h("span", { className: "dsh-es-pill dsh-es-pill--ok" }, `${t("fetchVia")} ${fetchVia}`) : null,
+                fetchStatus !== null ? h("span", null, `${t("fetchStatus")} ${fetchStatus}`) : null,
+                fetchChars !== null ? h("span", null, `${fetchChars} ${t("fetchChars")}`) : null,
+                fetchMs !== null ? h("span", null, `${t("fetchDuration")} ${fetchMs}ms`) : null,
+              ),
+              fetchPreviewText
+                ? h("pre", { className: "dsh-es-fetch-preview", "aria-label": t("fetchPreview") }, fetchPreviewText)
+                : h("p", { className: "dsh-es-hint" }, t("fetchNoPreview")),
+              fetchPreviewTruncated
+                ? h("p", { className: "dsh-es-hint" }, t("fetchPreviewTruncated"))
+                : null,
+            )
+            : null,
+        );
+
+        const cacheSection = h(
+          "div",
+          { className: "dsh-es-stack" },
+          h("hr", { className: "dsh-es-section-divider" }),
+          h("h4", { className: "dsh-es-subhead" }, t("researchCacheTitle")),
+          h("p", { className: "dsh-es-hint" }, t("researchCacheHint")),
+          h(
+            "div",
+            { className: "dsh-es-metrics", "aria-live": "polite" },
+            h("span", { className: "dsh-es-metric" }, h("strong", null, cacheSummary.count), t("researchCachePages")),
+            h("span", { className: "dsh-es-metric" }, h("strong", null, formatCacheSize(cacheSummary.sizeKb)), t("researchCacheSize")),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--ghost dsh-es-btn--sm",
+                disabled: researchCache.running || cacheSummary.count === 0,
+                onClick: clearResearchCache,
+              },
+              researchCache.running ? t("researchCacheClearing") : t("researchCacheClear"),
+            ),
+          ),
+          h(
+            "div",
+            { className: "dsh-es-cache-search" },
+            h("input", {
+              type: "search",
+              className: "dsh-es-input",
+              value: cacheQuery,
+              placeholder: t("researchCacheSearchPlaceholder"),
+              "aria-label": t("researchCacheSearchPlaceholder"),
+              onChange: (ev) => setCacheQuery(ev.target.value),
+            }),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--secondary dsh-es-btn--sm",
+                disabled: researchCache.running,
+                onClick: () => {
+                  setResearchCache((prev) => ({ ...prev, running: true, error: "" }));
+                  loadResearchCache(cacheQuery);
+                },
+              },
+              researchCache.running ? t("researchCacheSearching") : t("testRun"),
+            ),
+          ),
+          researchCache.error ? h("p", { className: "dsh-es-error", role: "alert" }, researchCache.error) : null,
+          researchCache.loaded
+            ? researchCache.pages.length === 0
+              ? h(
+                "p",
+                { className: "dsh-es-hint" },
+                String(cacheQuery || "").trim()
+                  ? t("researchCacheNoMatch")
+                  : (cacheSummary.count > 0 ? t("researchCachePrompt") : t("researchCacheEmpty")),
+              )
+              : h(
+                "ul",
+                { className: "dsh-es-cache-list" },
+                ...researchCache.pages.slice(0, 50).map((page) => h(
+                  "li",
+                  { key: page.key, className: "dsh-es-result-item" },
+                  page.url
+                    ? h(
+                      "a",
+                      {
+                        className: "dsh-es-result-link",
+                        href: page.url,
+                        target: "_blank",
+                        rel: "noreferrer noopener",
+                      },
+                      page.title,
+                    )
+                    : h("span", { className: "dsh-es-result-link" }, page.title),
+                  page.snippet ? h("span", { className: "dsh-es-result-snippet" }, page.snippet) : null,
+                )),
+              )
+            : h("p", { className: "dsh-es-hint" }, t("loading")),
+        );
 
         return h(
           SettingsCard,
@@ -1588,6 +2742,8 @@
                 : null,
             )
             : null,
+          fetchSection,
+          cacheSection,
         );
       }
 
@@ -1624,11 +2780,21 @@
         );
       }
 
+      const ACTIVITY_FILTERS = Object.freeze([
+        { value: "all", labelKey: "activityFilterAll" },
+        { value: "search", labelKey: "activityFilterSearch" },
+        { value: "fetch", labelKey: "activityFilterFetch" },
+        { value: "research", labelKey: "activityFilterResearch" },
+      ]);
+
       function EasySearchActivityPanel(props) {
         const t = tOf(props);
-        const dataState = useState({ loaded: false, inFlight: [], history: [], error: "" });
-        const data = dataState[0];
+        const dataState = useState({ loaded: false, inFlight: [], history: [], stats: null, error: "" });
+        const filterState = useState("all");
+        const data = dataState[0] || { loaded: false, inFlight: [], history: [], stats: null, error: "" };
         const setData = typeof dataState[1] === "function" ? dataState[1] : noop;
+        const filter = filterState[0] || "all";
+        const setFilter = typeof filterState[1] === "function" ? filterState[1] : noop;
 
         const refresh = () => {
           bridgePost("activity", {}).then((res) => {
@@ -1637,6 +2803,7 @@
                 loaded: true,
                 inFlight: Array.isArray(res.inFlight) ? res.inFlight : [],
                 history: Array.isArray(res.history) ? res.history : [],
+                stats: isObject(res.stats) ? res.stats : null,
                 error: "",
               });
             } else {
@@ -1644,6 +2811,7 @@
                 loaded: true,
                 inFlight: [],
                 history: [],
+                stats: null,
                 error: (res && res.error) || "",
               });
             }
@@ -1679,7 +2847,12 @@
             h(
               "div",
               { className: "dsh-es-activity-meta" },
-              h("span", { className: "dsh-es-pill" }, run.kind),
+              h(
+                "span",
+                { className: "dsh-es-label-line" },
+                h("span", { className: "dsh-es-pill" }, run.kind),
+                run.cacheHit === true ? h("span", { className: "dsh-es-pill dsh-es-pill--ok" }, t("cacheHit")) : null,
+              ),
               h("span", { className: badgeClass }, `${statusLabel} · ${run.durationMs || 0}ms`),
             ),
             h("div", { className: "dsh-es-activity-target" }, run.target || run.kind),
@@ -1713,6 +2886,11 @@
           );
         };
 
+        const matchesFilter = (run) => filter === "all" || (run && run.kind === filter);
+        const inFlightRows = data.inFlight.filter(matchesFilter);
+        const historyRows = data.history.filter(matchesFilter);
+        const stats = isObject(data.stats) ? data.stats : null;
+
         return h(
           "div",
           { className: "dsh-es-activity-root", "data-dsh-easysearch-activity": "true" },
@@ -1728,27 +2906,149 @@
               h("button", { type: "button", className: "dsh-es-btn dsh-es-btn--ghost", onClick: clearHistory }, t("activityClear")),
             ),
           ),
-          data.inFlight.length > 0
+          h(
+            "div",
+            { className: "dsh-es-activity-filters", role: "group", "aria-label": t("activityRecent") },
+            ...ACTIVITY_FILTERS.map((entry) => h(
+              "button",
+              {
+                key: entry.value,
+                type: "button",
+                className: "dsh-es-chip",
+                "aria-pressed": filter === entry.value ? "true" : "false",
+                onClick: () => setFilter(entry.value),
+              },
+              t(entry.labelKey),
+            )),
+          ),
+          stats
             ? h(
-              "section",
-              { className: "dsh-es-activity-list" },
-              h("span", { className: "dsh-es-hint" }, `${t("activityInFlight")} (${data.inFlight.length})`),
-              ...data.inFlight.map(renderRun),
+              "div",
+              { className: "dsh-es-statsbar", "aria-live": "polite" },
+              h("span", { className: "dsh-es-metric" }, h("strong", null, Number(stats.total) || 0), t("activityStatsTotal")),
+              h("span", { className: "dsh-es-metric" }, h("strong", null, Number(stats.cacheHits) || 0), t("activityStatsCacheHits")),
+              h("span", { className: "dsh-es-metric" }, h("strong", null, `${Number(stats.avgDurationMs) || 0}ms`), t("activityStatsAvg")),
             )
             : null,
-          data.history.length > 0
+          inFlightRows.length > 0
             ? h(
               "section",
               { className: "dsh-es-activity-list" },
-              h("span", { className: "dsh-es-hint" }, `${t("activityRecent")} (${data.history.length})`),
-              ...data.history.map(renderRun),
+              h("span", { className: "dsh-es-hint" }, `${t("activityInFlight")} (${inFlightRows.length})`),
+              ...inFlightRows.map(renderRun),
             )
-            : h("p", { className: "dsh-es-hint" }, data.loaded ? t("activityEmpty") : t("loading")),
+            : null,
+          historyRows.length > 0
+            ? h(
+              "section",
+              { className: "dsh-es-activity-list" },
+              h("span", { className: "dsh-es-hint" }, `${t("activityRecent")} (${historyRows.length})`),
+              ...historyRows.map(renderRun),
+            )
+            : h(
+              "p",
+              { className: "dsh-es-hint" },
+              data.loaded
+                ? (data.history.length > 0 ? t("activityNoMatch") : t("activityEmpty"))
+                : t("loading"),
+            ),
+        );
+      }
+
+      const WORKSPACE_TABS = Object.freeze([
+        { id: "settings", labelKey: "tabSettings", mode: "panel" },
+        { id: "engines", labelKey: "tabEngines", mode: "engines" },
+        { id: "diagnostics", labelKey: "tabDiagnostics", mode: "diagnostics" },
+        { id: "activity", labelKey: "tabActivity", mode: null },
+      ]);
+
+      function EasySearchWorkspacePanel(props) {
+        const t = tOf(props);
+        const tabState = useState("settings");
+        const tab = tabState[0] || "settings";
+        const setTab = typeof tabState[1] === "function" ? tabState[1] : noop;
+
+        const tabIds = WORKSPACE_TABS.map((entry) => entry.id);
+        const activeTab = tabIds.includes(tab) ? tab : "settings";
+        const active = WORKSPACE_TABS.find((entry) => entry.id === activeTab) || WORKSPACE_TABS[0];
+
+        const moveTab = (event, direction) => {
+          const index = tabIds.indexOf(activeTab);
+          const nextIndex = (index + direction + tabIds.length) % tabIds.length;
+          if (nextIndex === index) return;
+          event.preventDefault();
+          setTab(tabIds[nextIndex]);
+        };
+
+        return h(
+          "div",
+          { className: "dsh-es-workspace", "data-dsh-easysearch-workspace": "true" },
+          h("style", { key: "style" }, CSS),
+          h(
+            "header",
+            { className: "dsh-es-workspace-head" },
+            h("span", { className: "dsh-es-mark", "aria-hidden": "true" }, h(GlobeSearchIcon, { size: 22 })),
+            h(
+              "div",
+              { className: "dsh-es-workspace-head-copy" },
+              h("h2", { className: "dsh-es-title" }, t("title")),
+              h("p", { className: "dsh-es-subtitle" }, t("workspaceSubtitle")),
+              h(VersionBadge, { key: "version", t }),
+            ),
+          ),
+          h(
+            "div",
+            { className: "dsh-es-tabs", role: "tablist", "aria-label": t("title"), onKeyDown: (ev) => {
+              if (ev.key === "ArrowRight") moveTab(ev, 1);
+              if (ev.key === "ArrowLeft") moveTab(ev, -1);
+            } },
+            ...WORKSPACE_TABS.map((entry) => h(
+              "button",
+              {
+                key: entry.id,
+                type: "button",
+                role: "tab",
+                id: `dsh-es-tab-${entry.id}`,
+                className: "dsh-es-tab",
+                "aria-selected": activeTab === entry.id ? "true" : "false",
+                "aria-controls": `dsh-es-tabpanel-${entry.id}`,
+                tabIndex: activeTab === entry.id ? 0 : -1,
+                onClick: () => setTab(entry.id),
+              },
+              t(entry.labelKey),
+            )),
+          ),
+          h(
+            "div",
+            {
+              key: activeTab,
+              className: "dsh-es-tabpanel",
+              role: "tabpanel",
+              id: `dsh-es-tabpanel-${active.id}`,
+              "aria-labelledby": `dsh-es-tab-${active.id}`,
+            },
+            active.mode
+              ? h(EasySearchSettingsPage, {
+                ...(props || {}),
+                mode: active.mode,
+                t,
+              })
+              : h(
+                "div",
+                { className: "dsh-es-stack" },
+                h(EasySearchActivityPanel, { ...(props || {}), t }),
+                h(CacheControls, { t }),
+              ),
+          ),
         );
       }
 
       function EasySearchSettingsPage(props) {
-        const mode = props && props.mode === "bundle" ? "bundle" : "section";
+        const requestedMode = props && props.mode;
+        const mode = requestedMode === "bundle" || requestedMode === "panel"
+          || requestedMode === "engines" || requestedMode === "diagnostics"
+          ? requestedMode
+          : "section";
         const pluginForm = (props && props.pluginForm) || null;
         const webForm = (props && props.webForm) || null;
         const t = tOf(props);
@@ -1821,6 +3121,11 @@
 
         const resetField = (key) => {
           updateField(key, undefined);
+        };
+
+        const toggleEngine = (name) => {
+          if (pluginDisabled) return;
+          updateField("engines", toggleAllowlist(draft.engines, name));
         };
 
         const resetAll = () => {
@@ -1909,6 +3214,7 @@
               null,
               h("h2", { className: "dsh-es-title" }, t("title")),
               h("p", { className: "dsh-es-subtitle" }, t("subtitle")),
+              h(VersionBadge, { key: "version", t }),
             ),
           )
           : h("p", { className: "dsh-es-bundle-hint" }, t("bundleHint"));
@@ -2032,6 +3338,17 @@
           ),
         );
 
+        const prefsSwitches = [
+          { key: "fast", label: "fast", hint: "fastHint" },
+          { key: "direct", label: "direct", hint: "directHint" },
+          { key: "enableDeepResearch", label: "enableDeepResearch", hint: "enableDeepResearchHint" },
+          { key: "enableAdvancedSearch", label: "enableAdvancedSearch", hint: "enableAdvancedSearchHint" },
+          { key: "enableDomainSearch", label: "enableDomainSearch", hint: "enableDomainSearchHint" },
+          { key: "enableCacheSearch", label: "enableCacheSearch", hint: "enableCacheSearchHint" },
+          { key: "showSidebarEntry", label: "showSidebarEntry", hint: "showSidebarEntryHint" },
+          { key: "enableSlashCommands", label: "enableSlashCommands", hint: "enableSlashCommandsHint" },
+        ];
+
         const langId = fieldId(mode, "defaultLang");
         const prefsCard = h(
           SettingsCard,
@@ -2068,72 +3385,28 @@
               ],
             }),
           ),
-          h(
+          ...prefsSwitches.map((entry) => h(
             FieldRow,
             {
-              key: "fast",
-              label: t("fast"),
-              hint: t("fastHint"),
-              labelId: fieldId(mode, "fast") + "-label",
-              overridden: isOverridden(pluginSnap, "fast"),
+              key: entry.key,
+              label: t(entry.label),
+              hint: t(entry.hint),
+              labelId: fieldId(mode, entry.key) + "-label",
+              overridden: isOverridden(pluginSnap, entry.key),
               overriddenLabel,
               resetLabel,
-              onReset: () => resetField("fast"),
+              onReset: () => resetField(entry.key),
               disabled: pluginDisabled,
-              error: errorFor("fast"),
+              error: errorFor(entry.key),
             },
             h(Switch, {
-              id: fieldId(mode, "fast"),
-              labelId: fieldId(mode, "fast") + "-label",
-              checked: Boolean(draft.fast),
+              id: fieldId(mode, entry.key),
+              labelId: fieldId(mode, entry.key) + "-label",
+              checked: Boolean(draft[entry.key]),
               disabled: pluginDisabled,
-              onChange: (value) => updateField("fast", value),
+              onChange: (value) => updateField(entry.key, value),
             }),
-          ),
-          h(
-            FieldRow,
-            {
-              key: "direct",
-              label: t("direct"),
-              hint: t("directHint"),
-              labelId: fieldId(mode, "direct") + "-label",
-              overridden: isOverridden(pluginSnap, "direct"),
-              overriddenLabel,
-              resetLabel,
-              onReset: () => resetField("direct"),
-              disabled: pluginDisabled,
-              error: errorFor("direct"),
-            },
-            h(Switch, {
-              id: fieldId(mode, "direct"),
-              labelId: fieldId(mode, "direct") + "-label",
-              checked: Boolean(draft.direct),
-              disabled: pluginDisabled,
-              onChange: (value) => updateField("direct", value),
-            }),
-          ),
-          h(
-            FieldRow,
-            {
-              key: "enableDeepResearch",
-              label: t("enableDeepResearch"),
-              hint: t("enableDeepResearchHint"),
-              labelId: fieldId(mode, "enableDeepResearch") + "-label",
-              overridden: isOverridden(pluginSnap, "enableDeepResearch"),
-              overriddenLabel,
-              resetLabel,
-              onReset: () => resetField("enableDeepResearch"),
-              disabled: pluginDisabled,
-              error: errorFor("enableDeepResearch"),
-            },
-            h(Switch, {
-              id: fieldId(mode, "enableDeepResearch"),
-              labelId: fieldId(mode, "enableDeepResearch") + "-label",
-              checked: Boolean(draft.enableDeepResearch),
-              disabled: pluginDisabled,
-              onChange: (value) => updateField("enableDeepResearch", value),
-            }),
-          ),
+          )),
           h(
             FieldRow,
             {
@@ -2218,6 +3491,35 @@
               onChange: (value) => updateField("maxFetchChars", value),
             }),
           ),
+          h(
+            FieldRow,
+            {
+              key: "cacheTtlSec",
+              htmlFor: fieldId(mode, "cacheTtlSec"),
+              label: t("cacheTtlSec"),
+              hint: t("cacheTtlSecHint"),
+              hintId: fieldId(mode, "cacheTtlSec") + "-hint",
+              overridden: isOverridden(pluginSnap, "cacheTtlSec"),
+              overriddenLabel,
+              resetLabel,
+              onReset: () => resetField("cacheTtlSec"),
+              disabled: pluginDisabled,
+              error: errorFor("cacheTtlSec"),
+            },
+            h(TextInput, {
+              id: fieldId(mode, "cacheTtlSec"),
+              numeric: true,
+              min: 0,
+              max: 300,
+              step: 1,
+              value: draft.cacheTtlSec,
+              disabled: pluginDisabled,
+              invalid: Boolean(fieldErrors.cacheTtlSec),
+              describedBy: fieldId(mode, "cacheTtlSec") + "-hint",
+              onChange: (value) => updateField("cacheTtlSec", value),
+            }),
+          ),
+          mode === "section" || mode === "panel" ? h(CacheControls, { key: "cache", t }) : null,
         );
 
         const advancedCard = h(
@@ -2279,6 +3581,79 @@
           h(
             FieldRow,
             {
+              key: "excludeSites",
+              htmlFor: fieldId(mode, "excludeSites"),
+              label: t("excludeSites"),
+              hint: t("excludeSitesHint"),
+              hintId: fieldId(mode, "excludeSites") + "-hint",
+              overridden: isOverridden(pluginSnap, "excludeSites"),
+              overriddenLabel,
+              resetLabel,
+              onReset: () => resetField("excludeSites"),
+              disabled: pluginDisabled,
+              error: errorFor("excludeSites"),
+            },
+            h(
+              "div",
+              { className: "dsh-es-stack" },
+              h(TextInput, {
+                id: fieldId(mode, "excludeSites"),
+                value: draft.excludeSites,
+                placeholder: "csdn.net,baijiahao.baidu.com,jianshu.com",
+                disabled: pluginDisabled,
+                invalid: Boolean(fieldErrors.excludeSites),
+                describedBy: fieldId(mode, "excludeSites") + "-hint",
+                onChange: (value) => updateField("excludeSites", value),
+              }),
+              h(
+                "div",
+                { className: "dsh-es-chips", role: "group", "aria-label": t("excludeSites") },
+                ...[
+                  { label: t("excludeSitesClear"), value: "" },
+                  { label: t("excludeSitesCnNoise"), value: "csdn.net,baijiahao.baidu.com,jianshu.com" },
+                ].map((preset) => h(
+                  "button",
+                  {
+                    key: preset.label,
+                    type: "button",
+                    className: "dsh-es-chip",
+                    "aria-pressed": String(draft.excludeSites ?? "") === preset.value ? "true" : "false",
+                    disabled: pluginDisabled,
+                    onClick: () => updateField("excludeSites", preset.value),
+                  },
+                  preset.label,
+                )),
+              ),
+            ),
+          ),
+          h(
+            FieldRow,
+            {
+              key: "proxyUrl",
+              htmlFor: fieldId(mode, "proxyUrl"),
+              label: t("proxyUrl"),
+              hint: t("proxyUrlHint"),
+              hintId: fieldId(mode, "proxyUrl") + "-hint",
+              overridden: isOverridden(pluginSnap, "proxyUrl"),
+              overriddenLabel,
+              resetLabel,
+              onReset: () => resetField("proxyUrl"),
+              disabled: pluginDisabled,
+              error: errorFor("proxyUrl"),
+            },
+            h(TextInput, {
+              id: fieldId(mode, "proxyUrl"),
+              value: draft.proxyUrl,
+              placeholder: "http://127.0.0.1:7890",
+              disabled: pluginDisabled,
+              invalid: Boolean(fieldErrors.proxyUrl),
+              describedBy: fieldId(mode, "proxyUrl") + "-hint",
+              onChange: (value) => updateField("proxyUrl", value),
+            }),
+          ),
+          h(
+            FieldRow,
+            {
               key: "searxngBaseUrl",
               htmlFor: fieldId(mode, "searxngBaseUrl"),
               label: t("searxngBaseUrl"),
@@ -2302,6 +3677,14 @@
             }),
           ),
         );
+
+        const engineMatrix = h(EngineMatrixCard, {
+          key: "engine-matrix",
+          t,
+          allowlist: draft.engines,
+          onToggleEngine: toggleEngine,
+          disabled: pluginDisabled,
+        });
 
         const actionBar = h(
           "div",
@@ -2347,18 +3730,24 @@
           ),
         );
 
+        const showWebPrefs = mode === "section" || mode === "bundle" || mode === "panel";
+        const showAdvanced = showWebPrefs || mode === "engines";
+        const showMatrix = mode === "section" || mode === "panel" || mode === "engines";
+        const showActionBar = mode !== "diagnostics";
+
         return h(
           "div",
           { className: "dsh-es-root", "data-dsh-easysearch-settings": mode },
           h("style", { key: "style" }, CSS),
           h(FeedbackBanner, { key: "banner", kind: banner ? banner.kind : "idle", message: banner ? banner.message : "" }),
-          header,
-          webCard,
-          prefsCard,
-          advancedCard,
-          actionBar,
-          mode === "section" ? h(CredentialsCard, { key: "creds", t }) : null,
-          mode === "section" ? h(DiagnosticsCard, { key: "diag", t }) : null,
+          mode === "section" ? header : null,
+          showWebPrefs ? webCard : null,
+          showWebPrefs ? prefsCard : null,
+          showAdvanced ? advancedCard : null,
+          showMatrix ? engineMatrix : null,
+          showActionBar ? actionBar : null,
+          mode === "section" || mode === "panel" ? h(CredentialsCard, { key: "creds", t }) : null,
+          mode === "section" || mode === "diagnostics" ? h(DiagnosticsCard, { key: "diag", t }) : null,
         );
       }
 
@@ -2393,6 +3782,81 @@
             t,
           });
         };
+
+        const workspacePage = function EasySearchWorkspace(props) {
+          return h(EasySearchWorkspacePanel, {
+            ...(props || {}),
+            pluginForm,
+            webForm,
+            t,
+          });
+        };
+
+        const SidebarEntry = function EasySearchSidebarEntry(props) {
+          const snap = useFormSnapshot(pluginForm);
+          const draft = draftFromSnapshots(snap, null);
+          if (draft.showSidebarEntry === false) return null;
+          return h(
+            "span",
+            { className: "dsh-es-sidebar-entry", "aria-hidden": "true" },
+            h(GlobeSearchIcon, { size: 18 }),
+          );
+        };
+
+        registerSlot(
+          ctx,
+          "main",
+          {
+            name: "main",
+            key: "dsh-easysearch",
+            locale: NS,
+          },
+          workspacePage,
+          "dsh-easysearch: main workspace panel",
+        );
+
+        runEffect(ctx, () => {
+          if (!ctx || !ctx.slots
+            || typeof ctx.slots.inject !== "function"
+            || typeof ctx.slots.register !== "function") {
+            return noop;
+          }
+          let dispose = null;
+          let off = null;
+          const sync = () => {
+            const draft = draftFromSnapshots(readSnapshot(pluginForm), readSnapshot(webForm));
+            const enabled = draft.showSidebarEntry !== false;
+            if (enabled && !dispose) {
+              const registered = ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
+                name: "sidebar.panellist",
+                id: "dsh-easysearch",
+                order: 60,
+                label: () => t("nav"),
+                locale: NS,
+              }, SidebarEntry));
+              dispose = typeof registered === "function" ? registered : noop;
+            } else if (!enabled && dispose) {
+              try { dispose(); } catch { /* ignore */ }
+              dispose = null;
+            }
+          };
+          sync();
+          if (pluginForm && typeof pluginForm.subscribe === "function") {
+            try {
+              off = pluginForm.subscribe(sync);
+            } catch {
+              off = null;
+            }
+          }
+          return () => {
+            if (typeof off === "function") {
+              try { off(); } catch { /* ignore */ }
+            }
+            if (typeof dispose === "function") {
+              try { dispose(); } catch { /* ignore */ }
+            }
+          };
+        }, "dsh-easysearch: sidebar panel entry");
 
         registerSlot(
           ctx,
@@ -2458,6 +3922,22 @@
 
         // Optional slash commands (`/easy-search-engine` popupSelect + `/easy-search` quick action).
         if (ctx && typeof ctx.inject === "function") {
+          let layoutRef = null;
+          ctx.inject(["layout"], (lctx) => {
+            try {
+              layoutRef = typeof lctx.get === "function" ? lctx.get("layout") : lctx.layout;
+            } catch {
+              layoutRef = null;
+            }
+            return () => { layoutRef = null; };
+          });
+
+          const slashAvailable = () => {
+            if (!pluginForm) return false;
+            const draft = draftFromSnapshots(readSnapshot(pluginForm), readSnapshot(webForm));
+            return draft.enableSlashCommands !== false;
+          };
+
           ctx.inject(["commandUi"], (cctx) => {
             const commandUi = typeof cctx.get === "function" ? cctx.get("commandUi") : cctx.commandUi;
             if (!commandUi || typeof commandUi.register !== "function") return;
@@ -2466,7 +3946,7 @@
               const disposeEngine = commandUi.register({
                 name: "easy-search-engine",
                 description: () => t("slashSwitchEngine"),
-                available: () => Boolean(pluginForm),
+                available: slashAvailable,
                 ui: {
                   kind: "popupSelect",
                   options: async () => {
@@ -2520,10 +4000,21 @@
               const disposeOpen = commandUi.register({
                 name: "easy-search",
                 description: () => t("slashOpenSettings"),
-                available: () => true,
+                available: slashAvailable,
                 ui: {
                   kind: "action",
                   run: () => {
+                    try {
+                      const layout = layoutRef
+                        || (typeof cctx.get === "function" ? cctx.get("layout") : null)
+                        || (typeof ctx.get === "function" ? ctx.get("layout") : null);
+                      if (layout && typeof layout.selectPanel === "function") {
+                        layout.selectPanel("dsh-easysearch");
+                        return;
+                      }
+                    } catch {
+                      // Fall through to the settings shortcut.
+                    }
                     try {
                       const shortcuts = typeof cctx.get === "function" ? cctx.get("shortcuts") : null;
                       if (shortcuts && typeof shortcuts.run === "function") {
@@ -2603,10 +4094,14 @@
         PLUGIN_DEFAULTS,
         WEB_DEFAULTS,
         EasySearchSettingsPage,
+        EasySearchWorkspacePanel,
         EasySearchRowSummary,
         EasySearchActivityPanel,
+        VersionBadge,
+        CacheControls,
         CredentialsCard,
         DiagnosticsCard,
+        EngineMatrixCard,
         GlobeSearchIcon,
       };
     },

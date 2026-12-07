@@ -66,6 +66,8 @@ export function createActivityTracker() {
     ok: 0,
     error: 0,
     aborted: 0,
+    cacheHits: 0,
+    totalDurationMs: 0,
   };
 
   function begin(meta = {}) {
@@ -110,11 +112,14 @@ export function createActivityTracker() {
       engines: outcome.engines ? sanitizeEngines(outcome.engines) : run.engines,
       via: outcome.via ? truncateCodePoints(String(outcome.via), 60) : "",
       quality: outcome.quality ? truncateCodePoints(String(outcome.quality), 40) : "",
+      cacheHit: Boolean(outcome.cacheHit),
       error: outcome.error ? truncateCodePoints(redactSensitiveText(outcome.error), 220) : "",
       sources: sanitizeSources(outcome.sources),
     };
     totals.total += 1;
     totals[status] += 1;
+    if (finished.cacheHit) totals.cacheHits += 1;
+    totals.totalDurationMs += finished.durationMs;
     history.unshift(finished);
     if (history.length > ACTIVITY_LIMITS.HISTORY_MAX) {
       history.length = ACTIVITY_LIMITS.HISTORY_MAX;
@@ -143,7 +148,16 @@ export function createActivityTracker() {
     return {
       inFlight: active,
       history: recent,
-      stats: { ...totals, active: active.length, historyCount: recent.length },
+      stats: {
+        total: totals.total,
+        ok: totals.ok,
+        error: totals.error,
+        aborted: totals.aborted,
+        cacheHits: totals.cacheHits,
+        avgDurationMs: totals.total > 0 ? Math.round(totals.totalDurationMs / totals.total) : 0,
+        active: active.length,
+        historyCount: recent.length,
+      },
     };
   }
 

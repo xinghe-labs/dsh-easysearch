@@ -23,3 +23,9 @@
         timeoutSec: 12
         maxFetchChars: 20000
         enableDeepResearch: true
+        enableAdvancedSearch: true
+        enableDomainSearch: true
+        enableCacheSearch: true
+        showSidebarEntry: true
+        enableSlashCommands: true
+        cacheTtlSec: 60

@@ -17,12 +17,16 @@ import {
 } from "./credentials.js";
 import {
   buildChildEnv,
+  assertFetchableUrl,
   escapeLeadingDash,
+  normalizeFetchResult,
   redactSensitiveText,
   resolveConfig,
   runDoctor,
   runEasyWebsearchScript,
+  unwrapUntrustedFence,
 } from "./runner.js";
+import { DOMAIN_CATEGORIES, clearCooldowns, listEngineCatalog } from "./catalog.js";
 import { stripLoneSurrogates, truncateCodePoints } from "./safe-text.js";
 
 export const BRIDGE_PREFIX = "/api/dsh-easysearch";
@@ -134,10 +138,24 @@ function readActiveWebProviders(web) {
 }
 
 /**
+ * Compare two basic SemVer strings (`a > b` -> 1, `a < b` -> -1, equal -> 0).
+ */
+export function compareSemver(a, b) {
+  const parse = (v) => String(v || "").replace(/^v/i, "").split("-")[0].split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i += 1) {
+    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+  }
+  return 0;
+}
+
+/**
  * Create the exact-route definitions registered on `ctx.webServer`.
  */
 export function createBridgeRoutes({
-  version = "0.1.3",
+  version = "0.1.5",
   rawConfig = {},
   web = null,
   getSettings = () => null,
@@ -145,6 +163,9 @@ export function createBridgeRoutes({
   getConnection = () => null,
   trustedHosts = [],
   activity = null,
+  cache = null,
+  researchStore = null,
+  fetchImpl = typeof fetch === "function" ? fetch : null,
   runScript = runEasyWebsearchScript,
 } = {}) {
   const guard = (fn) => async (req, res) => {
@@ -178,8 +199,9 @@ export function createBridgeRoutes({
       writeJson(res, 200, result);
     } catch (err) {
       const status = err?.code === "CREDENTIAL_REF_DENIED" ? 403
-        : err?.code === "INVALID_CREDENTIAL_VALUE" || err?.code === "INVALID_ARGS" ? 400
-          : err?.code === "CREDENTIALS_UNAVAILABLE" ? 503
+        : err?.code === "INVALID_CREDENTIAL_VALUE" || err?.code === "INVALID_ARGS"
+          || err?.code === "WEB_FETCH_INVALID_URL" || err?.code === "WEB_FETCH_BLOCKED" ? 400
+          : err?.code === "CREDENTIALS_UNAVAILABLE" || err?.code === "CACHE_UNAVAILABLE" ? 503
             : 500;
       writeJson(res, status, {
         ok: false,
@@ -204,6 +226,8 @@ export function createBridgeRoutes({
           config: resolveConfig(rawConfig),
           credentials,
           activityStats: activitySnap.stats,
+          cacheStats: cache ? cache.stats() : null,
+          researchCacheStats: researchStore ? researchStore.stats() : null,
         };
       }),
     },
@@ -357,6 +381,197 @@ export function createBridgeRoutes({
       handler: guard(async (body) => {
         if (activity) activity.clear(body?.sessionId);
         return { ok: true };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/cache-clear`,
+      handler: guard(async () => {
+        const res = cache ? cache.clear() : { cleared: 0 };
+        return {
+          ok: true,
+          cleared: res.cleared,
+          cacheStats: cache ? cache.stats() : null,
+        };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/engines`,
+      handler: guard(async () => {
+        const credentials = await getCredentialStatus(getCredentials());
+        const catalog = await listEngineCatalog({ credentialStatus: credentials });
+        return { ok: true, ...catalog, domainCategories: DOMAIN_CATEGORIES };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/cooldown-clear`,
+      handler: guard(async (body) => {
+        let engine;
+        if (body?.engine !== undefined && body?.engine !== null) {
+          if (typeof body.engine !== "string") {
+            const err = new Error("engine must be a string");
+            err.code = "INVALID_ARGS";
+            throw err;
+          }
+          engine = body.engine.trim() || undefined;
+        }
+        const cleared = await clearCooldowns({ engine });
+        const credentials = await getCredentialStatus(getCredentials());
+        const catalog = await listEngineCatalog({ credentialStatus: credentials });
+        return { ok: true, cleared, ...catalog, domainCategories: DOMAIN_CATEGORIES };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/test-fetch`,
+      handler: guard(async (body) => {
+        // Same pre-flight rules as the ctx.web fetch provider (http/https, no credentials).
+        const url = assertFetchableUrl(body?.url);
+        const cfg = resolveConfig(rawConfig);
+        const direct = body?.direct !== undefined ? Boolean(body.direct) : cfg.direct;
+        const requestedMaxChars = Number(body?.maxChars);
+        const maxChars = Number.isFinite(requestedMaxChars)
+          ? Math.min(Math.max(Math.trunc(requestedMaxChars), 500), 100000)
+          : cfg.maxFetchChars;
+        const fetchTimeoutSec = Math.max(cfg.timeoutSec, 15);
+        const args = [url, "--json", "--max-chars", String(maxChars), "--timeout", String(fetchTimeoutSec)];
+        if (direct) args.push("--direct");
+
+        const extraEnv = await resolveCredentialEnv(getCredentials());
+        const started = Date.now();
+        const runId = activity ? activity.begin({ kind: "fetch", target: url }) : null;
+        try {
+          const { code, stdout, stderr } = await runScript("fetch.mjs", args, {
+            timeoutMs: Math.max((fetchTimeoutSec * 3 + 15) * 1000, 60_000),
+            env: buildChildEnv(cfg, extraEnv),
+          });
+          let payload;
+          try {
+            payload = JSON.parse(stdout);
+          } catch {
+            throw new Error(`fetch.mjs failed (exit ${code}): ${redactSensitiveText(stderr.slice(0, 240))}`);
+          }
+          const normalized = normalizeFetchResult(payload, url);
+          const durationMs = Date.now() - started;
+          const via = payload?.via || "direct";
+          const plainText = stripLoneSurrogates(unwrapUntrustedFence(payload?.content || ""));
+
+          if (researchStore && typeof researchStore.upsert === "function") {
+            try {
+              researchStore.upsert({
+                url: normalized.url,
+                title: payload?.title || normalized.url,
+                content: normalized.body.content,
+                kind: "fetch",
+                via,
+              });
+            } catch {
+              // Research cache is advisory only; a storage failure must not fail the fetch.
+            }
+          }
+
+          if (activity && runId) {
+            activity.finish(runId, {
+              resultCount: 1,
+              via,
+              sources: [{ url: normalized.url, title: payload?.title || normalized.url }],
+            });
+          }
+          return {
+            ok: true,
+            url: normalized.url,
+            statusCode: normalized.statusCode,
+            via,
+            chars: Array.from(plainText).length,
+            truncated: normalized.truncated,
+            durationMs,
+            preview: truncateCodePoints(plainText, 1200),
+          };
+        } catch (err) {
+          if (activity && runId) activity.fail(runId, err);
+          throw err;
+        }
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/research-cache`,
+      handler: guard(async (body) => {
+        if (!researchStore || typeof researchStore.search !== "function") {
+          const err = new Error("Research cache is unavailable");
+          err.code = "CACHE_UNAVAILABLE";
+          throw err;
+        }
+        const query = String(body?.query ?? "").trim();
+        const domain = typeof body?.domain === "string" ? body.domain.trim() : "";
+        const rawLimit = body?.limit;
+        const limit = rawLimit === undefined || rawLimit === null ? 5 : Number(rawLimit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
+          const err = new Error("limit must be an integer between 1 and 10");
+          err.code = "INVALID_ARGS";
+          throw err;
+        }
+        return {
+          ok: true,
+          stats: researchStore.stats(),
+          ...(query ? researchStore.search(query, { domain: domain || undefined, limit }) : { matches: [] }),
+        };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/research-cache-clear`,
+      handler: guard(async () => {
+        if (!researchStore || typeof researchStore.clear !== "function") {
+          const err = new Error("Research cache is unavailable");
+          err.code = "CACHE_UNAVAILABLE";
+          throw err;
+        }
+        const cleared = researchStore.clear();
+        return { ok: true, ...cleared, stats: researchStore.stats() };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/check-update`,
+      handler: guard(async () => {
+        if (typeof fetchImpl !== "function") {
+          return { ok: false, currentVersion: version, error: "fetch unavailable" };
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        if (typeof timer.unref === "function") timer.unref();
+        try {
+          const resp = await fetchImpl("https://registry.npmjs.org/dsh-easysearch/latest", {
+            headers: { accept: "application/json" },
+            signal: controller.signal,
+          });
+          if (!resp.ok) {
+            return { ok: false, currentVersion: version, error: `Registry returned HTTP ${resp.status}` };
+          }
+          const data = await resp.json();
+          const latestVersion = typeof data?.version === "string" ? data.version.trim() : "";
+          const updateAvailable = Boolean(latestVersion) && compareSemver(latestVersion, version) > 0;
+          return {
+            ok: true,
+            currentVersion: version,
+            latestVersion: latestVersion || version,
+            updateAvailable,
+            releaseUrl: latestVersion
+              ? `https://github.com/xinghe-labs/dsh-easysearch/releases/tag/v${latestVersion}`
+              : "https://github.com/xinghe-labs/dsh-easysearch/releases",
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            currentVersion: version,
+            error: redactSensitiveText(err?.message || "Update check failed"),
+          };
+        } finally {
+          clearTimeout(timer);
+        }
       }),
     },
     {

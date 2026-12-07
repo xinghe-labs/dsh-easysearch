@@ -20,7 +20,10 @@ import {
 } from "../src/runner.js";
 import {
   PROVIDER_ID,
+  createAdvancedSearchTool,
+  createCacheSearchTool,
   createDeepResearchTool,
+  createDomainSearchTool,
   createFetchProvider,
   createSearchProvider,
 } from "../src/providers.js";
@@ -39,13 +42,24 @@ import {
   unsetCredential,
 } from "../src/credentials.js";
 import { createActivityTracker, withToolScope } from "../src/activity.js";
+import { createSearchCache } from "../src/cache.js";
 import { restoreProfiles, stripOwnedProvidersFromPatch } from "../src/restore.js";
 import {
   BRIDGE_PREFIX,
   bridgeAuthRejection,
+  compareSemver,
   createBridgeRoutes,
   isTrustedBridgeHost,
 } from "../src/bridge.js";
+import {
+  DOMAIN_CATEGORIES,
+  SINCE_SUPPORTED_ENGINES,
+  clearCooldowns,
+  cooldownFilePath,
+  listEngineCatalog,
+  readCooldownState,
+} from "../src/catalog.js";
+import { createResearchStore, defaultResearchStorePath } from "../src/research-store.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -90,6 +104,69 @@ test("manifest, cordis.patch.yml, locales, and icon satisfy DSH bundle contract"
   assert.match(iconBuf.toString("utf8"), /^<svg\b[\s\S]*<\/svg>\s*$/);
 });
 
+test("market-index.json is a valid Format 1 DSH plugin index", (t) => {
+  const indexPath = path.join(rootDir, "market-index.json");
+  if (!fs.existsSync(indexPath)) {
+    t.skip("market-index.json is not present in this checkout");
+    return;
+  }
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  assert.equal(index.format, 1);
+  for (const [label, value] of [["title", index.title], ["description", index.description]]) {
+    assert.ok(value && typeof value === "object" && !Array.isArray(value), `${label} is a language map`);
+    assert.ok(typeof value.en === "string" && value.en.trim().length > 0, `${label}.en is present`);
+  }
+
+  const categories = index.metadata?.categories;
+  assert.ok(categories && typeof categories === "object", "metadata.categories is declared");
+  const categoryIds = Object.keys(categories);
+  assert.ok(categoryIds.length > 0);
+  for (const id of categoryIds) {
+    assert.ok(id.trim().length > 0, "category ids are non-empty");
+    assert.ok(
+      typeof categories[id]?.title?.en === "string" && categories[id].title.en.trim().length > 0,
+      `category ${id} has an en title`,
+    );
+  }
+
+  assert.ok(Array.isArray(index.plugins) && index.plugins.length > 0, "plugins is a non-empty array");
+  const names = new Set();
+  for (const entry of index.plugins) {
+    assert.match(entry.name, /^[a-z0-9][a-z0-9._~-]*$/, "plugin name is a valid package name");
+    assert.ok(!names.has(entry.name), "plugin names are unique");
+    names.add(entry.name);
+    assert.ok(entry.title?.en?.trim(), `${entry.name} has an en title`);
+    assert.ok(entry.description?.en?.trim(), `${entry.name} has an en description`);
+    assert.ok(categoryIds.includes(entry.metadata?.category), `${entry.name} category is declared`);
+
+    for (const url of [entry.icon, entry.homepage, entry.repository?.url]) {
+      const parsed = new URL(url);
+      assert.equal(parsed.protocol, "https:", `${url} uses https`);
+      assert.equal(parsed.href, url, `${url} is canonical`);
+      assert.equal(parsed.username, "", `${url} embeds no credentials`);
+      assert.equal(parsed.password, "", `${url} embeds no credentials`);
+    }
+
+    assert.ok(Array.isArray(entry.versions) && entry.versions.length > 0, `${entry.name} lists versions`);
+    for (const version of entry.versions) {
+      assert.match(
+        version.version,
+        /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/,
+        `${entry.name} version ${version.version} is exact SemVer`,
+      );
+      assert.ok(
+        Number.isInteger(version.publishTimestamp) && version.publishTimestamp > 0 && version.publishTimestamp < 1e11,
+        `${entry.name}@${version.version} publishTimestamp is integer Unix seconds`,
+      );
+      assert.ok(version.source && typeof version.source === "object", `${entry.name}@${version.version} declares a source`);
+      assert.ok(
+        version.source.type === "npm" || version.source.type === "git",
+        `${entry.name}@${version.version} source type is npm or git`,
+      );
+    }
+  }
+});
+
 test("buildConfigSchema builds all fields with expected volatility", () => {
   const mkNode = (kind) => {
     const node = { kind, volatileFlag: false };
@@ -109,12 +186,45 @@ test("buildConfigSchema builds all fields with expected volatility", () => {
 
   const schema = plugin.buildConfigSchema(mockZ);
   assert.equal(schema.kind, "object");
+  assert.equal(Object.keys(schema.shape).length, 17, "all 17 live settings are declared");
   assert.equal(schema.shape.defaultLang.defaultValue, "auto");
   assert.equal(schema.shape.defaultLang.volatileFlag, true);
   assert.equal(schema.shape.fast.volatileFlag, true);
   assert.equal(schema.shape.enableDeepResearch.defaultValue, true);
   assert.equal(schema.shape.enableDeepResearch.volatileFlag, true);
   assert.equal(schema.shape.searxngBaseUrl.volatileFlag, true);
+
+  // v0.1.4 live settings: advanced_search toggle, global excludes, proxy, and cache TTL.
+  const newFields = {
+    enableAdvancedSearch: true,
+    excludeSites: "",
+    proxyUrl: "",
+    cacheTtlSec: 60,
+  };
+  for (const [key, defaultValue] of Object.entries(newFields)) {
+    assert.ok(schema.shape[key], `${key} is declared`);
+    assert.equal(schema.shape[key].defaultValue, defaultValue, `${key} keeps its default`);
+    assert.equal(schema.shape[key].volatileFlag, true, `${key} is live-editable`);
+  }
+  assert.equal(schema.shape.enableAdvancedSearch.kind, "boolean");
+  assert.equal(schema.shape.excludeSites.kind, "string");
+  assert.equal(schema.shape.proxyUrl.kind, "string");
+  assert.equal(schema.shape.cacheTtlSec.kind, "number");
+
+  // v0.1.4 tool/sidebar toggles: domain_search, search_cache, sidebar entry, slash commands.
+  for (const key of ["enableDomainSearch", "enableCacheSearch", "showSidebarEntry", "enableSlashCommands"]) {
+    assert.ok(schema.shape[key], `${key} is declared`);
+    assert.equal(schema.shape[key].defaultValue, true, `${key} defaults to true`);
+    assert.equal(schema.shape[key].volatileFlag, true, `${key} is live-editable`);
+    assert.equal(schema.shape[key].kind, "boolean", `${key} is a boolean toggle`);
+  }
+
+  // Every field is volatile and carries a default + description.
+  for (const [key, node] of Object.entries(schema.shape)) {
+    assert.equal(node.volatileFlag, true, `${key} is live-editable`);
+    assert.notEqual(node.defaultValue, undefined, `${key} has a default`);
+    assert.ok(node.desc && node.desc.length > 10, `${key} documents itself`);
+  }
 });
 
 test("resolveConfig unwraps Volatile getters and clamps bounds", () => {
@@ -139,7 +249,50 @@ test("resolveConfig unwraps Volatile getters and clamps bounds", () => {
   assert.equal(resolveConfig({ defaultLang: { get: () => lang } }).defaultLang, "en");
 });
 
-test("apply registers search/fetch providers and deep_research with a live when predicate", () => {
+test("search cache evicts LRU entries, expires TTLs, disables at ttlSec 0, and returns defensive clones", async () => {
+  const cache = createSearchCache({ maxEntries: 2 });
+  cache.set("a", { sources: [{ url: "https://a.test" }] }, 60);
+  cache.set("b", { sources: [{ url: "https://b.test" }] }, 60);
+
+  const hitA = cache.get("a", 60);
+  assert.deepEqual(hitA.sources, [{ url: "https://a.test" }]);
+  hitA.sources[0].url = "https://mutated.test";
+  assert.equal(cache.get("a", 60).sources[0].url, "https://a.test", "cached values are cloned on read");
+
+  // Reading `a` refreshed its recency, so `b` is now the eviction candidate.
+  cache.set("c", { sources: [] }, 60);
+  assert.equal(cache.get("b", 60), undefined, "oldest entry evicted at maxEntries");
+  assert.ok(cache.get("a", 60));
+  assert.ok(cache.get("c", 60));
+
+  let stats = cache.stats();
+  assert.equal(stats.size, 2);
+  assert.equal(stats.maxEntries, 2);
+  assert.equal(stats.hits, 4, "hits counted across cache reads");
+  assert.equal(stats.misses, 1, "evicted lookups count as misses");
+
+  // TTL expiry removes the entry on the next read.
+  const shortLived = createSearchCache({ maxEntries: 4 });
+  shortLived.set("k", { sources: [] }, 0.15);
+  assert.ok(shortLived.get("k", 0.15));
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  assert.equal(shortLived.get("k", 0.15), undefined, "expired entries are never served");
+  assert.equal(shortLived.stats().size, 0, "expired entries are pruned from stats");
+
+  // ttlSec === 0 disables caching entirely.
+  cache.set("zero", { sources: [] }, 0);
+  assert.equal(cache.get("zero", 0), undefined);
+  assert.equal(cache.get("a", 0), undefined, "ttl 0 never serves a cached value");
+  assert.equal(cache.stats().size, 2, "ttl 0 writes are ignored");
+
+  // clear() reports the number of dropped entries and resets the store.
+  assert.deepEqual(cache.clear(), { cleared: 2 });
+  stats = cache.stats();
+  assert.equal(stats.size, 0);
+  assert.equal(cache.clear().cleared, 0);
+});
+
+test("apply registers search/fetch providers plus all four tools with live when predicates", () => {
   const registeredSearch = [];
   const registeredFetch = [];
   const registeredTools = [];
@@ -161,35 +314,91 @@ test("apply registers search/fetch providers and deep_research with a live when 
   assert.deepEqual(plugin.inject, ["web"]);
 
   let deepResearchEnabled = true;
+  let advancedSearchEnabled = true;
   const config = {
     enableDeepResearch: { get: () => deepResearchEnabled },
+    enableAdvancedSearch: { get: () => advancedSearchEnabled },
   };
 
   plugin.apply(ctx, config);
   assert.equal(registeredSearch.length, 1);
   assert.equal(registeredFetch.length, 1);
-  assert.equal(registeredTools.length, 1, "deep_research is registered unconditionally");
+  assert.equal(
+    registeredTools.length,
+    4,
+    "deep_research, advanced_search, domain_search, and search_cache are all registered unconditionally",
+  );
   assert.equal(registeredSearch[0].id, PROVIDER_ID);
   assert.equal(registeredFetch[0].id, PROVIDER_ID);
   assert.equal(registeredSearch[0].available(), true);
   assert.equal(registeredFetch[0].available(), true);
   assert.ok(registeredSearch[0].description.en && registeredSearch[0].description.zh);
   assert.ok(registeredFetch[0].description.en && registeredFetch[0].description.zh);
-  assert.equal(registeredTools[0].tool.name, "deep_research");
-  assert.equal(registeredTools[0].tool.environment, undefined, "no non-DSH environment property");
-  assert.equal(typeof registeredTools[0].options.when, "function");
-  assert.equal(registeredTools[0].options.when(), true);
+
+  const byName = new Map(registeredTools.map((entry) => [entry.tool.name, entry]));
+  const research = byName.get("deep_research");
+  const advanced = byName.get("advanced_search");
+  const domain = byName.get("domain_search");
+  const cacheSearch = byName.get("search_cache");
+  assert.ok(research, "deep_research tool registered");
+  assert.ok(advanced, "advanced_search tool registered");
+  assert.ok(domain, "domain_search tool registered");
+  assert.ok(cacheSearch, "search_cache tool registered");
+  assert.deepEqual(domain.tool.parameters.required, ["category", "query"]);
+  assert.deepEqual(domain.tool.parameters.properties.category.enum, Object.keys(DOMAIN_CATEGORIES));
+  assert.deepEqual(cacheSearch.tool.parameters.required, ["query"]);
+  assert.equal(research.tool.environment, undefined, "no non-DSH environment property");
+  assert.equal(advanced.tool.environment, undefined, "no non-DSH environment property");
+  assert.equal(advanced.tool.parameters.required[0], "query");
+  assert.ok(advanced.tool.parameters.properties.since, "advanced_search exposes since");
+  assert.ok(advanced.tool.parameters.properties.site, "advanced_search exposes site");
+  assert.ok(advanced.tool.parameters.properties.exclude_site, "advanced_search exposes exclude_site");
+  assert.ok(advanced.tool.parameters.properties.engines, "advanced_search exposes vertical engine targeting");
+
+  for (const entry of registeredTools) {
+    assert.equal(typeof entry.options.when, "function", `${entry.tool.name} has a step-time when predicate`);
+    assert.equal(entry.options.when(), true);
+  }
 
   deepResearchEnabled = false;
-  assert.equal(registeredTools[0].options.when(), false, "volatile config is read at step time");
+  assert.equal(research.options.when(), false, "volatile config is read at step time");
+  assert.equal(advanced.options.when(), true, "the two tool toggles are independent");
   deepResearchEnabled = true;
-  assert.equal(registeredTools[0].options.when(), true);
+  advancedSearchEnabled = false;
+  assert.equal(research.options.when(), true);
+  assert.equal(advanced.options.when(), false, "advanced_search follows enableAdvancedSearch live");
+  advancedSearchEnabled = true;
+  assert.equal(advanced.options.when(), true);
 
-  // Even when disabled at load time, the tool is registered with a false predicate.
+  // domain_search / search_cache follow their own toggles independently.
+  let domainEnabled = true;
+  let cacheEnabled = true;
   registeredTools.length = 0;
-  plugin.apply(ctx, { enableDeepResearch: false });
-  assert.equal(registeredTools.length, 1);
-  assert.equal(registeredTools[0].options.when(), false);
+  plugin.apply(ctx, {
+    enableDomainSearch: { get: () => domainEnabled },
+    enableCacheSearch: { get: () => cacheEnabled },
+  });
+  const toggleByName = new Map(registeredTools.map((entry) => [entry.tool.name, entry]));
+  assert.equal(toggleByName.get("domain_search").options.when(), true);
+  assert.equal(toggleByName.get("search_cache").options.when(), true);
+  domainEnabled = false;
+  assert.equal(toggleByName.get("domain_search").options.when(), false, "domain_search follows enableDomainSearch live");
+  assert.equal(toggleByName.get("search_cache").options.when(), true, "the tool toggles are independent");
+  cacheEnabled = false;
+  assert.equal(toggleByName.get("search_cache").options.when(), false, "search_cache follows enableCacheSearch live");
+
+  // Even when disabled at load time, all four tools register with a false predicate.
+  registeredTools.length = 0;
+  plugin.apply(ctx, {
+    enableDeepResearch: false,
+    enableAdvancedSearch: false,
+    enableDomainSearch: false,
+    enableCacheSearch: false,
+  });
+  assert.equal(registeredTools.length, 4);
+  for (const entry of registeredTools) {
+    assert.equal(entry.options.when(), false, `${entry.tool.name} stays registered but inactive`);
+  }
 });
 
 test("search provider maps args, normalizes results, and surfaces all-failed errors", async () => {
@@ -286,6 +495,61 @@ test("search provider escapes leading-dash query and engines", async () => {
   assert.equal(calls[0].args[0], " -v node");
   assert.equal(calls[1].args[0], " --help");
   assert.equal(calls[0].args[calls[0].args.indexOf("--engine") + 1], " -evil");
+});
+
+test("search provider caches identical queries, passes --exclude-site, and routes proxy env", async () => {
+  const cache = createSearchCache();
+  const activity = createActivityTracker();
+  const calls = [];
+  const provider = createSearchProvider(
+    {
+      cacheTtlSec: 60,
+      excludeSites: "csdn.net, baijiahao.baidu.com",
+      proxyUrl: "http://127.0.0.1:18080",
+    },
+    {
+      cache,
+      activity,
+      async runScript(script, args, opts) {
+        calls.push({ script, args, opts });
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            engines_used: ["ddg"],
+            results: [{ title: "Cached", url: "https://cached.test/1", snippet: "hit", engines: ["ddg"] }],
+          }),
+        };
+      },
+    },
+  );
+
+  const first = await provider.search({ query: "cached query" });
+  const second = await provider.search({ query: "cached query" });
+  assert.equal(calls.length, 1, "second identical query is served from the in-process cache");
+  assert.deepEqual(second, first);
+  assert.equal(calls[0].script, "search.mjs");
+
+  const excludeArgs = calls[0].args.filter((_value, i) => i > 0 && calls[0].args[i - 1] === "--exclude-site");
+  assert.deepEqual(excludeArgs, ["csdn.net", "baijiahao.baidu.com"], "one --exclude-site per configured domain");
+  for (const key of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) {
+    assert.equal(calls[0].opts.env[key], "http://127.0.0.1:18080", `${key} set from proxyUrl`);
+  }
+
+  const snap = activity.snapshot();
+  assert.equal(snap.stats.total, 2);
+  assert.equal(snap.stats.cacheHits, 1);
+  assert.equal(snap.history[0].cacheHit, true, "cache hits are recorded in activity");
+  assert.equal(snap.history[0].via, "cache");
+  assert.equal(snap.history[0].resultCount, 1);
+  assert.equal(snap.history[1].cacheHit, false, "the initial miss is not a cache hit");
+
+  // `direct: true` must not inject the configured proxy URL into the child env.
+  const directEnv = buildChildEnv(resolveConfig({ proxyUrl: "http://127.0.0.1:18080", direct: true }));
+  for (const key of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) {
+    assert.notEqual(directEnv[key], "http://127.0.0.1:18080", `${key} untouched in direct mode`);
+  }
 });
 
 test("fetch provider unwraps untrusted fence and classifies SSRF / fetch errors", async () => {
@@ -687,6 +951,125 @@ test("deep_research presentCall falls back safely to deep_research", () => {
   assert.equal(tool.presentCall({ question: "  real question  " }).title, "real question");
 });
 
+test("advanced_search rejects malformed args with INVALID_ARGS before running the script", async () => {
+  let spawned = 0;
+  const tool = createAdvancedSearchTool({}, {
+    async runScript() {
+      spawned += 1;
+      throw new Error("runScript must not be called for invalid args");
+    },
+  });
+
+  const cases = [
+    null,
+    [],
+    { query: "ok", extra: 1 },
+    { query: 123 },
+    { query: "   " },
+    { query: "ok", max_results: 0 },
+    { query: "ok", max_results: 31 },
+    { query: "ok", max_results: 1.5 },
+    { query: "ok", max_results: "5" },
+    { query: "ok", lang: "fr" },
+    { query: "ok", fast: "yes" },
+    { query: "ok", since: 7 },
+    { query: "ok", site: ["github.com"] },
+    { query: "ok", engines: 5 },
+  ];
+  for (const args of cases) {
+    await assert.rejects(
+      () => tool.execute(args, {}),
+      (err) => err.code === "INVALID_ARGS",
+      `expected ${JSON.stringify(args)} -> INVALID_ARGS`,
+    );
+  }
+  assert.equal(spawned, 0, "no script run for invalid advanced_search args");
+});
+
+test("advanced_search passes filters, merges exclude lists, caches, and fences output as untrusted", async () => {
+  const cache = createSearchCache();
+  const activity = createActivityTracker();
+  const calls = [];
+  const tool = createAdvancedSearchTool(
+    { excludeSites: "global.test, shared.test", cacheTtlSec: 60, maxPerDomain: 2, timeoutSec: 15 },
+    {
+      cache,
+      activity,
+      async runScript(script, args, opts) {
+        calls.push({ script, args, opts });
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            engines_used: ["github", "ddg"],
+            engines_failed: ["bing"],
+            results: [
+              { title: "Repo", url: "https://github.com/x/y", snippet: "code", engines: ["github"], date: "2026-11-02" },
+            ],
+          }),
+        };
+      },
+    },
+  );
+
+  const args = {
+    query: "router",
+    max_results: 5,
+    since: "7d",
+    site: "github.com, docs.rs",
+    exclude_site: "shared.test, spam.test",
+    lang: "en",
+    engines: "github,ddg",
+    fast: true,
+  };
+  const out = await tool.execute(args, {});
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].script, "search.mjs");
+  const cli = calls[0].args;
+  assert.equal(cli[0], "router");
+  assert.equal(cli[cli.indexOf("-n") + 1], "5");
+  assert.equal(cli[cli.indexOf("--since") + 1], "7d");
+  assert.equal(cli[cli.indexOf("--engine") + 1], "github,ddg");
+  assert.equal(cli[cli.indexOf("--lang") + 1], "en");
+  assert.equal(cli[cli.indexOf("--timeout") + 1], "4", "fast mode caps the per-engine timeout at 4s");
+  assert.equal(cli[cli.indexOf("--max-per-domain") + 1], "2");
+  assert.ok(cli.includes("--fast"));
+  const siteValues = cli.filter((_value, i) => i > 0 && cli[i - 1] === "--site");
+  assert.deepEqual(siteValues, ["github.com", "docs.rs"]);
+  const excludeValues = cli.filter((_value, i) => i > 0 && cli[i - 1] === "--exclude-site");
+  assert.deepEqual(
+    excludeValues,
+    ["global.test", "shared.test", "spam.test"],
+    "global excludeSites and per-call exclude_site are merged and deduped",
+  );
+
+  assert.deepEqual(out.enginesUsed, ["github", "ddg"]);
+  assert.equal(out.truncated, false);
+  assert.equal(out.sources.length, 1);
+  assert.equal(out.sources[0].publishedAt, "2026-11-02");
+  assert.ok(out.summary.startsWith("<untrusted-web-content>\n"), "summary opens an untrusted fence");
+  assert.ok(out.summary.includes("</untrusted-web-content>"), "summary closes the untrusted fence");
+  assert.match(out.summary, /# Search Results: router/);
+  assert.match(out.summary, /\*\*Engines failed\*\*: bing/);
+  assert.match(out.summary, /https:\/\/github\.com\/x\/y/);
+  const rendered = tool.output.render({}, out);
+  assert.equal(rendered[0].type, "text");
+  assert.equal(rendered[0].text, out.summary);
+  assert.equal(tool.presentCall({ query: "router" }).title, "router");
+  assert.equal(tool.presentCall({}).title, "advanced_search");
+
+  const cached = await tool.execute(args, {});
+  assert.equal(calls.length, 1, "identical advanced_search calls are served from cache");
+  assert.deepEqual(cached, out);
+  const snap = activity.snapshot();
+  assert.equal(snap.stats.total, 2);
+  assert.equal(snap.stats.cacheHits, 1);
+  assert.equal(snap.history[0].via, "cache");
+  assert.equal(snap.history[0].cacheHit, true);
+});
+
 // ---------------------------------------------------------------------------
 // client.js — browser half (Visual Settings UI)
 // ---------------------------------------------------------------------------
@@ -877,7 +1260,7 @@ test("client.js registers the dsh-easysearch module with minimal react-only depe
   assert.equal(typeof exported.buildMutationOps, "function");
 });
 
-test("client.js apply registers locale, both native slots, and the plugin bundle form; cleanup disposes all", async () => {
+test("client.js apply registers the main workspace, left-sidebar entry, and four native slots; cleanup disposes all", async () => {
   const { exported } = await loadClientModule();
   const { ctx, registrations, localeRegistrations, disposers } = createMockClientCtx();
 
@@ -915,12 +1298,60 @@ test("client.js apply registers locale, both native slots, and the plugin bundle
   assert.equal(rowConfig.options.key, "dsh-easysearch#dsh-easysearch");
   assert.equal(rowConfig.options.locale, "dsh-easysearch");
 
-  assert.equal(registrations.length, 4);
-  assert.ok(disposers.length >= 5, "locale + four slot registrations are effect-scoped");
+  const main = registrations.find((r) => r.options.name === "main");
+  assert.ok(main, "registers the standalone main workspace panel");
+  assert.equal(main.options.key, "dsh-easysearch");
+  assert.equal(main.options.locale, "dsh-easysearch");
+
+  const panellist = registrations.find((r) => r.options.name === "sidebar.panellist");
+  assert.ok(panellist, "registers the left-sidebar panel entry");
+  assert.equal(panellist.options.id, "dsh-easysearch");
+  assert.equal(panellist.options.order, 60);
+  assert.equal(panellist.options.locale, "dsh-easysearch");
+  assert.equal(typeof panellist.options.label, "function");
+  assert.equal(panellist.options.label(), "Easy WebSearch");
+
+  assert.equal(registrations.length, 6);
+  assert.ok(disposers.length >= 7, "locale + six slot registrations are effect-scoped");
   for (const dispose of disposers) dispose();
   for (const registration of registrations) {
     assert.equal(registration.disposed, true, `${registration.options.name} disposed`);
   }
+});
+
+test("client.js gates the sidebar.panellist slot on showSidebarEntry while keeping the main workspace panel", async () => {
+  const { exported } = await loadClientModule();
+  const { ctx, registrations } = createMockClientCtx({
+    pluginSnap: makeSnapshot({ value: { ...exported.PLUGIN_DEFAULTS, showSidebarEntry: false } }),
+    webSnap: makeSnapshot({ value: { searchProvider: "easy-websearch", fetchProvider: "easy-websearch" } }),
+  });
+
+  exported.apply(ctx);
+
+  assert.ok(registrations.some((r) => r.options.name === "main"), "main workspace panel is always available");
+  assert.equal(
+    registrations.some((r) => r.options.name === "sidebar.panellist"),
+    false,
+    "showSidebarEntry=false suppresses the left-sidebar entry",
+  );
+  assert.equal(registrations.length, 5);
+});
+
+test("main workspace panel renders settings, engines, diagnostics, and activity tabs", async () => {
+  const { exported, react } = await loadClientModule();
+  const { ctx, registrations } = createMockClientCtx();
+  exported.apply(ctx);
+
+  const main = registrations.find((r) => r.options.name === "main");
+  const tree = renderTree(react.createElement(main.Component, {}), react);
+  assert.equal(tree.props["data-dsh-easysearch-workspace"], "true");
+  const tabs = findAll(tree, (node) => node.props?.role === "tab");
+  assert.equal(tabs.length, 4, "settings, engines, diagnostics, and activity workspace tabs");
+  for (const tab of tabs) {
+    assert.ok(tab.props["aria-controls"] && tab.props.id);
+  }
+  const text = collectText(tree).join(" ");
+  assert.match(text, /Search, engines, diagnostics, and activity in one workspace\./);
 });
 
 test("validateDraft accepts defaults and custom values", async () => {
@@ -1125,9 +1556,30 @@ test("settings.section, settings.section.icon, and plugins.bundle.config render 
   assert.ok(findAll(sectionTree, (node) => node.type === "style").length === 1, "scoped style element rendered");
 
   const switches = findAll(sectionTree, (node) => node.props?.role === "switch");
-  assert.equal(switches.length, 3, "fast, direct, and deep research switches");
+  assert.equal(
+    switches.length,
+    8,
+    "fast, direct, deep research, advanced search, domain search, cache search, sidebar entry, and slash commands",
+  );
+  assert.deepEqual(
+    switches.map((node) => node.props.id).sort(),
+    [
+      "dsh-es-section-direct",
+      "dsh-es-section-enableAdvancedSearch",
+      "dsh-es-section-enableCacheSearch",
+      "dsh-es-section-enableDeepResearch",
+      "dsh-es-section-enableDomainSearch",
+      "dsh-es-section-enableSlashCommands",
+      "dsh-es-section-fast",
+      "dsh-es-section-showSidebarEntry",
+    ].sort(),
+    "every live toggle is rendered exactly once",
+  );
   for (const node of switches) {
     assert.ok(node.props["aria-checked"] === "true" || node.props["aria-checked"] === "false");
+  }
+  for (const label of ["Domain search tool", "Cached search tool", "Sidebar entry", "Slash commands"]) {
+    assert.ok(sectionText.includes(label), `${label} toggle is documented in the section`);
   }
 
   const icon = registrations.find((r) => r.options.name === "settings.section.icon");
@@ -1140,7 +1592,10 @@ test("settings.section, settings.section.icon, and plugins.bundle.config render 
   const bundleTree = renderTree(react.createElement(bundle.Component, {}), react);
   assert.equal(bundleTree.props["data-dsh-easysearch-settings"], "bundle");
   const bundleText = collectText(bundleTree).join(" ");
-  assert.match(bundleText, /no DSH restart required/);
+  assert.match(bundleText, /Search & research preferences/);
+  assert.match(bundleText, /Active web providers/);
+  assert.equal(findAll(bundleTree, (node) => node.props?.role === "switch").length, 8);
+  assert.ok(findByClass(bundleTree, "dsh-es-actionbar"), "bundle retains live save/discard/reset controls");
 });
 
 test("client.js renders without React.useSyncExternalStore (older mock React fallback)", async () => {
@@ -1266,6 +1721,42 @@ test("activity tracker correlates AsyncLocalStorage scopes, redacts secrets, and
   assert.equal(tracker.snapshot("sess-2").history.length, 1);
 });
 
+test("activity stats report cacheHits and avgDurationMs", async () => {
+  const tracker = createActivityTracker();
+  const first = tracker.begin({ kind: "search", target: "one" });
+  tracker.finish(first, { resultCount: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = tracker.begin({ kind: "search", target: "two" });
+  tracker.finish(second, { resultCount: 2, cacheHit: true, via: "cache" });
+  const third = tracker.begin({ kind: "fetch", target: "https://x.test" });
+  tracker.fail(third, new Error("boom"));
+
+  const snap = tracker.snapshot();
+  assert.equal(snap.stats.total, 3);
+  assert.equal(snap.stats.ok, 2);
+  assert.equal(snap.stats.error, 1);
+  assert.equal(snap.stats.cacheHits, 1, "cache hits are aggregated across runs");
+  assert.equal(snap.history.find((item) => item.target === "two").cacheHit, true);
+  assert.equal(snap.history.find((item) => item.target === "one").cacheHit, false);
+
+  const durations = snap.history.map((item) => item.durationMs);
+  const expectedAvg = Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length);
+  assert.equal(snap.stats.avgDurationMs, expectedAvg);
+  assert.ok(Number.isInteger(snap.stats.avgDurationMs) && snap.stats.avgDurationMs >= 0);
+
+  // A filtered snapshot keeps average duration per matched session.
+  const bySession = createActivityTracker();
+  const a = bySession.begin({ kind: "search", target: "a", sessionId: "s1" });
+  bySession.finish(a, { resultCount: 1, cacheHit: true });
+  const b = bySession.begin({ kind: "search", target: "b", sessionId: "s2" });
+  bySession.finish(b, { resultCount: 1 });
+  // History is session-filtered; the aggregate stats stay process-wide.
+  const scoped = bySession.snapshot("s1");
+  assert.equal(scoped.stats.historyCount, 1);
+  assert.equal(scoped.stats.cacheHits, 1);
+  assert.equal(scoped.history[0].target, "a");
+});
+
 test("restore helper surgically removes only easy-websearch provider overrides and preserves comments & third-party plugins", () => {
   const sample = [
     "# User DSH patch",
@@ -1375,7 +1866,7 @@ test("bridge enforces fail-closed admission, host check, POST-only, doctor, test
   };
   const activity = createActivityTracker();
   const routes = createBridgeRoutes({
-    version: "0.1.3",
+    version: "0.1.5",
     rawConfig: { defaultLang: "auto" },
     web: { searchProviderId: "easy-websearch", fetchProviderId: "easy-websearch" },
     getCredentials: () => mockCreds,
@@ -1427,7 +1918,7 @@ test("bridge enforces fail-closed admission, host check, POST-only, doctor, test
 
   const st = await invoke("status");
   assert.equal(st.statusCode, 200);
-  assert.equal(st.data.version, "0.1.3");
+  assert.equal(st.data.version, "0.1.5");
   assert.equal(st.data.providers.searchProvider, "easy-websearch");
 
   const setOk = await invoke("credentials-set", { body: { ref: "EXA_API_KEY", value: "sk-test" } });
@@ -1450,6 +1941,85 @@ test("bridge enforces fail-closed admission, host check, POST-only, doctor, test
   const act = await invoke("activity");
   assert.equal(act.statusCode, 200);
   assert.equal(act.data.history.length, 2, "doctor + test-search recorded in activity");
+});
+
+test("bridge /cache-clear reports stats and /check-update compares SemVer against a mock registry", async () => {
+  assert.equal(compareSemver("0.1.6", "0.1.5"), 1);
+  assert.equal(compareSemver("v0.2.0", "0.1.9"), 1);
+  assert.equal(compareSemver("0.1.5", "0.1.5"), 0);
+  assert.equal(compareSemver("0.1.4", "0.1.5"), -1);
+  assert.equal(compareSemver("0.1.10", "0.1.9"), 1, "numeric compare, not lexicographic");
+  assert.equal(compareSemver("0.1.6-rc.1", "0.1.5"), 1, "prerelease suffix ignored for ordering");
+
+  const cache = createSearchCache({ maxEntries: 4 });
+  cache.set("a", { sources: [] }, 60);
+  cache.set("b", { sources: [] }, 60);
+
+  let fetchPayload = { version: "0.1.6" };
+  let fetchCalls = 0;
+  const makeRoutes = (fetchImpl) => createBridgeRoutes({
+    version: "0.1.5",
+    cache,
+    getConnection: () => ({ admit: () => ({ peer: "local" }) }),
+    fetchImpl,
+  });
+  const invoke = async (routes, endpoint, body = {}) => {
+    const route = routes.find((r) => r.path === `${BRIDGE_PREFIX}/${endpoint}`);
+    assert.ok(route, `route ${endpoint} exists`);
+    let statusCode = 0;
+    let payload = "";
+    const res = {
+      setHeader() {},
+      end(str) { payload = str; },
+      set statusCode(v) { statusCode = v; },
+      get statusCode() { return statusCode; },
+    };
+    await route.handler({ method: "POST", headers: { host: "127.0.0.1:3000" }, body }, res);
+    return { statusCode, data: JSON.parse(payload) };
+  };
+
+  const routes = makeRoutes(async (url, opts) => {
+    fetchCalls += 1;
+    assert.match(url, /registry\.npmjs\.org\/dsh-easysearch\/latest$/);
+    assert.equal(opts.headers.accept, "application/json");
+    return { ok: true, status: 200, async json() { return fetchPayload; } };
+  });
+
+  const cleared = await invoke(routes, "cache-clear");
+  assert.equal(cleared.statusCode, 200);
+  assert.equal(cleared.data.ok, true);
+  assert.equal(cleared.data.cleared, 2);
+  assert.equal(cleared.data.cacheStats.size, 0);
+  assert.equal(cleared.data.cacheStats.maxEntries, 4);
+
+  const newer = await invoke(routes, "check-update");
+  assert.equal(newer.statusCode, 200);
+  assert.equal(newer.data.ok, true);
+  assert.equal(newer.data.currentVersion, "0.1.5");
+  assert.equal(newer.data.latestVersion, "0.1.6");
+  assert.equal(newer.data.updateAvailable, true);
+  assert.equal(newer.data.releaseUrl, "https://github.com/xinghe-labs/dsh-easysearch/releases/tag/v0.1.6");
+
+  fetchPayload = { version: "0.1.5" };
+  const same = await invoke(routes, "check-update");
+  assert.equal(same.data.updateAvailable, false);
+  assert.equal(same.data.latestVersion, "0.1.5");
+
+  fetchPayload = { version: "0.1.4" };
+  const older = await invoke(routes, "check-update");
+  assert.equal(older.data.updateAvailable, false, "a newer local build never offers a downgrade");
+  assert.equal(fetchCalls, 3);
+
+  const failing = makeRoutes(async () => ({ ok: false, status: 503, async json() { return {}; } }));
+  const http503 = await invoke(failing, "check-update");
+  assert.equal(http503.statusCode, 200);
+  assert.equal(http503.data.ok, false);
+  assert.match(http503.data.error, /HTTP 503/);
+
+  const unreachable = makeRoutes(async () => { throw new Error("network down"); });
+  const offline = await invoke(unreachable, "check-update");
+  assert.equal(offline.data.ok, false);
+  assert.match(offline.data.error, /network down/);
 });
 
 test("runDoctor parses valid JSON even when doctor.mjs exits with code 1", async () => {
@@ -1531,4 +2101,688 @@ test("client.js registers slash commands, sidebarRightTabs, row summary, and sub
 
   // bridgeUrl works with relative path when document.baseURI is absent
   assert.equal(exported.bridgeUrl("status"), "/api/dsh-easysearch/status");
+});
+
+// ---------------------------------------------------------------------------
+// v0.1.4: engine catalog, research cache, domain_search/search_cache, bridge
+// ---------------------------------------------------------------------------
+
+test("catalog loads the real easy-websearch engine list and classifies every tier", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-catalog-"));
+  try {
+    const cooldownFile = path.join(dir, "cooldowns.json");
+    const now = Date.now();
+    fs.writeFileSync(
+      cooldownFile,
+      JSON.stringify({
+        bing: { until: now + 120_000, kind: "http", reason: "HTTP 429 via http://u:s3cr3t@proxy.test:8080" },
+        ddg: { until: now + 60_000, kind: "timeout", reason: "timed out" },
+        baidu: { until: now - 5_000, kind: "http", reason: "expired bench" },
+      }),
+      "utf8",
+    );
+
+    const catalog = listEngineCatalog({ env: {}, cooldownFile });
+    assert.equal(catalog.total, 74, "loads all 74 engines from the installed easy-websearch catalog");
+    assert.equal(catalog.engines.length, 74);
+    assert.equal(new Set(catalog.engines.map((engine) => engine.name)).size, 74, "engine names are unique");
+    assert.equal(catalog.cooldownFile, cooldownFile);
+    assert.equal(catalog.coolingCount, 2, "only unexpired cooldowns count");
+
+    const byName = new Map(catalog.engines.map((engine) => [engine.name, engine]));
+    assert.equal(byName.get("bing").tier, "always");
+    assert.equal(byName.get("github").tier, "vertical");
+    assert.equal(byName.get("brave").tier, "keyed");
+    assert.equal(byName.get("searxng").tier, "self-hosted");
+    assert.equal(byName.get("anysearch").tier, "opt-in");
+    assert.deepEqual(
+      [...new Set(catalog.engines.map((engine) => engine.tier))],
+      ["always", "vertical", "keyed", "self-hosted", "opt-in"],
+      "engines are sorted by tier rank",
+    );
+
+    const bing = byName.get("bing");
+    assert.equal(bing.cooling, true);
+    assert.equal(bing.ready, false);
+    assert.equal(bing.cooldownKind, "http");
+    assert.ok(bing.cooldownRemainingSec > 0 && bing.cooldownRemainingSec <= 120);
+    assert.ok(bing.cooldownReason.includes("u:***@proxy.test:8080"), "cooldown reasons are credential-redacted");
+    assert.ok(!bing.cooldownReason.includes("s3cr3t"));
+    assert.equal(bing.supportsSince, true);
+    assert.equal(SINCE_SUPPORTED_ENGINES.has("bing"), true);
+
+    assert.equal(byName.get("baidu").cooling, false, "expired cooldowns are ignored");
+    assert.equal(byName.get("baidu").ready, true);
+    assert.equal(byName.get("github").supportsSince, false);
+
+    // Keyed engines require a credential; keyless verticals/always engines never do.
+    assert.equal(byName.get("brave").configured, false);
+    assert.equal(byName.get("brave").key, "BRAVE_API_KEY");
+    assert.equal(byName.get("ddg").configured, true);
+    assert.equal(byName.get("github").configured, true);
+
+    const envCatalog = listEngineCatalog({
+      env: { BRAVE_API_KEY: "brave-key", SEARXNG_BASE_URL: "http://localhost:8080" },
+      cooldownFile,
+    });
+    const envByName = new Map(envCatalog.engines.map((engine) => [engine.name, engine]));
+    assert.equal(envByName.get("brave").configured, true, "env keys mark keyed engines ready");
+    assert.equal(envByName.get("searxng").configured, true, "self-hosted base URLs count as configured");
+
+    const credCatalog = listEngineCatalog({
+      env: {},
+      cooldownFile,
+      credentialStatus: { items: [{ ref: "EXA_API_KEY", configured: true }] },
+    });
+    assert.equal(
+      credCatalog.engines.find((engine) => engine.name === "exa").configured,
+      true,
+      "credentials center keys count too",
+    );
+    assert.equal(
+      credCatalog.readyCount,
+      credCatalog.engines.filter((engine) => engine.ready).length,
+      "readyCount mirrors the ready flags",
+    );
+
+    // Missing/corrupt cooldown files never throw.
+    assert.deepEqual(readCooldownState(path.join(dir, "missing.json")), {});
+    fs.writeFileSync(cooldownFile, "{not json", "utf8");
+    assert.deepEqual(readCooldownState(cooldownFile), {});
+    assert.equal(listEngineCatalog({ env: {}, cooldownFile }).coolingCount, 0);
+
+    assert.equal(
+      cooldownFilePath({ XDG_CACHE_HOME: dir }),
+      path.join(dir, "easy-websearch", "cooldowns.json"),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clearCooldowns removes a single engine bench cleanly and clears all benches on demand", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-cooldown-"));
+  try {
+    const filePath = path.join(dir, "cooldowns.json");
+    const now = Date.now();
+    fs.writeFileSync(
+      filePath,
+      JSON.stringify({
+        bing: { until: now + 5_000, kind: "http", reason: "429" },
+        ddg: { until: now + 5_000, kind: "timeout", reason: "slow" },
+        baidu: { until: now + 5_000, kind: "http", reason: "429" },
+      }),
+      "utf8",
+    );
+
+    assert.deepEqual(clearCooldowns({ engine: " bing ", filePath }), { cleared: ["bing"], remaining: 2 });
+    const left = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    assert.deepEqual(Object.keys(left).sort(), ["baidu", "ddg"], "other engines keep their bench");
+    assert.equal(left.bing, undefined);
+
+    assert.deepEqual(clearCooldowns({ engine: "nope", filePath }), { cleared: [], remaining: 2 });
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(filePath, "utf8"))).sort(), ["baidu", "ddg"]);
+
+    assert.deepEqual(clearCooldowns({ filePath }), { cleared: ["ddg", "baidu"], remaining: 0 });
+    assert.equal(fs.existsSync(filePath), false, "an empty cooldown state removes the file");
+    assert.deepEqual(readCooldownState(filePath), {});
+
+    // Idempotent on a missing file.
+    assert.deepEqual(clearCooldowns({ filePath }), { cleared: [], remaining: 0 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("research store upserts, searches EN/CJK/domain, and extracts bounded snippets", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-store-"));
+  try {
+    const filePath = path.join(dir, "pages.json");
+    const store = createResearchStore({ filePath });
+    const now = Date.now();
+
+    const saved = store.upsert({
+      url: "https://Example.com/a/",
+      title: "Alpha",
+      content: "Postgres vector search benchmarks for ANN indexes.",
+      kind: "fetch",
+      via: "direct",
+      fetchedAt: now,
+    });
+    assert.equal(saved.url, "https://example.com/a", "URLs are canonicalized for dedupe");
+    assert.equal(saved.fetchedAt, now);
+
+    store.upsert({
+      url: "https://docs.example.com/b",
+      title: "Beta",
+      content: "中文向量搜索说明文档，包含近似最近邻索引的细节。",
+      kind: "research",
+      query: "向量搜索",
+      via: "bing+ddg",
+      fetchedAt: now + 1,
+    });
+    store.upsert({
+      url: "https://other.test/page",
+      title: "Other",
+      content: "Completely unrelated cooking notes.",
+      fetchedAt: now + 2,
+    });
+
+    const english = store.search("vector benchmarks");
+    assert.equal(english.totalIndexed, 3);
+    assert.equal(english.matches.length, 1);
+    assert.equal(english.matches[0].url, "https://example.com/a");
+    assert.equal(english.matches[0].kind, "fetch");
+    assert.equal(english.matches[0].via, "direct");
+    assert.ok(english.matches[0].score > 0);
+    assert.match(english.matches[0].excerpt, /vector search benchmarks/);
+
+    const cjk = store.search("向量搜索");
+    assert.equal(cjk.matches.length, 1);
+    assert.equal(cjk.matches[0].url, "https://docs.example.com/b");
+    assert.match(cjk.matches[0].excerpt, /向量搜索/);
+    assert.equal(store.search("向量算法").matches[0].url, "https://docs.example.com/b", "CJK bigrams match partial phrases");
+
+    const parentDomain = store.search("说明", { domain: "example.com" });
+    assert.equal(parentDomain.matches.length, 1, "parent-domain filters match subdomains");
+    assert.equal(store.search("说明", { domain: "other.test" }).matches.length, 0);
+    assert.equal(store.search("cooking", { limit: 1 }).matches.length, 1);
+
+    const longContent = `${"lorem ".repeat(60)}needle ${"ipsum ".repeat(120)}needle end`;
+    store.upsert({ url: "https://long.test/doc", title: "Long", content: longContent, fetchedAt: now + 3 });
+    const longHit = store.search("needle").matches[0];
+    assert.equal(longHit.url, "https://long.test/doc");
+    assert.ok(longHit.excerpt.startsWith("…") && longHit.excerpt.endsWith("…"), "long excerpts are elided on both ends");
+    assert.ok(longHit.excerpt.length <= 362, "excerpts stay bounded");
+    assert.equal(stripLoneSurrogates(longHit.excerpt), longHit.excerpt);
+
+    const lone = store.upsert({ url: "https://lone.test/doc", title: "Lone", content: "A\uD83DB lone surrogate body 🚀\uDE00" });
+    assert.equal(lone.content, "AB lone surrogate body 🚀", "lone surrogates are stripped while valid emoji survive");
+    assert.equal(JSON.parse(fs.readFileSync(filePath, "utf8"))[lone.url].content, lone.content);
+    const loneHit = store.search("surrogate").matches[0];
+    assert.equal(stripLoneSurrogates(loneHit.excerpt), loneHit.excerpt);
+
+    const reloaded = createResearchStore({ filePath });
+    assert.equal(reloaded.stats().count, 5, "pages survive a fresh store instance");
+    assert.equal(reloaded.search("向量搜索").matches[0].title, "Beta");
+
+    assert.throws(
+      () => store.upsert({ url: "", content: "x" }),
+      (err) => err.code === "RESEARCH_STORE_INVALID_URL",
+    );
+    assert.throws(
+      () => store.upsert({ url: "https://x.test", content: "   " }),
+      (err) => err.code === "RESEARCH_STORE_INVALID_CONTENT",
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("research store prunes by TTL, evicts over maxEntries, reports stats, and clears", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-store2-"));
+  try {
+    const ttlPath = path.join(dir, "ttl.json");
+    const ttlStore = createResearchStore({ filePath: ttlPath, ttlDays: 1 });
+    ttlStore.upsert({ url: "https://old.test/", content: "old page", fetchedAt: Date.now() - 2 * 86_400_000 });
+    ttlStore.upsert({ url: "https://fresh.test/", content: "fresh page", fetchedAt: Date.now() });
+    assert.equal(ttlStore.stats().count, 1, "expired pages are pruned");
+    assert.equal(ttlStore.search("old").matches.length, 0, "expired pages are never served");
+    assert.equal(ttlStore.search("fresh").matches.length, 1);
+
+    const now = Date.now();
+    const capPath = path.join(dir, "capped.json");
+    const capped = createResearchStore({ filePath: capPath, maxEntries: 2, ttlDays: 7 });
+    capped.upsert({ url: "https://one.test/", content: "alpha one", fetchedAt: now - 3_000 });
+    capped.upsert({ url: "https://two.test/", content: "beta two", fetchedAt: now - 2_000 });
+    capped.upsert({ url: "https://three.test/", content: "gamma three", fetchedAt: now - 1_000 });
+    const cappedStats = capped.stats();
+    assert.equal(cappedStats.count, 2);
+    assert.equal(cappedStats.maxEntries, 2);
+    assert.equal(capped.search("alpha").matches.length, 0, "oldest page evicted at maxEntries");
+    assert.equal(capped.search("gamma").matches[0].url, "https://three.test/");
+    assert.equal(createResearchStore({ filePath: capPath, maxEntries: 2 }).stats().count, 2);
+
+    const statsPath = path.join(dir, "stats.json");
+    const statsStore = createResearchStore({ filePath: statsPath, maxEntries: 5, ttlDays: 7 });
+    statsStore.upsert({ url: "https://a.test/x", title: "A", content: "alpha body", fetchedAt: now - 10 });
+    statsStore.upsert({ url: "https://a.test/x/", title: "A2", content: "alpha body v2", fetchedAt: now });
+    const stats = statsStore.stats();
+    assert.equal(stats.count, 1, "same canonical URL is upserted, not duplicated");
+    assert.equal(statsStore.search("alpha").matches[0].title, "A2", "later upserts win");
+    assert.ok(stats.bytes > 0);
+    assert.equal(stats.ttlDays, 7);
+    assert.equal(stats.maxEntries, 5);
+    assert.equal(stats.filePath, statsPath);
+    assert.equal(stats.newestAt, now);
+    assert.equal(stats.oldestAt, now);
+
+    assert.deepEqual(statsStore.clear(), { cleared: 1 });
+    assert.equal(statsStore.stats().count, 0);
+    assert.equal(fs.existsSync(statsPath), false);
+    assert.deepEqual(statsStore.clear(), { cleared: 0 });
+
+    assert.equal(
+      defaultResearchStorePath({ DSH_HOME: dir }),
+      path.join(dir, "cache", "dsh-easysearch", "pages.json"),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("domain_search rejects malformed args with INVALID_ARGS before running the script", async () => {
+  let spawned = 0;
+  const tool = createDomainSearchTool({}, {
+    async runScript() {
+      spawned += 1;
+      throw new Error("runScript must not be called for invalid args");
+    },
+  });
+
+  const cases = [
+    null,
+    [],
+    { category: "code", query: "ok", extra: 1 },
+    { query: "ok" },
+    { category: "unknown", query: "ok" },
+    { category: 7, query: "ok" },
+    { category: "code" },
+    { category: "code", query: "   " },
+    { category: "code", query: 5 },
+    { category: "code", query: "ok", since: 7 },
+    { category: "code", query: "ok", lang: "fr" },
+    { category: "code", query: "ok", max_results: 0 },
+    { category: "code", query: "ok", max_results: 21 },
+    { category: "code", query: "ok", max_results: 1.5 },
+    { category: "code", query: "ok", max_results: "5" },
+    { category: "code", query: "ok", exclude_site: "spam.test" },
+  ];
+  for (const args of cases) {
+    await assert.rejects(
+      () => tool.execute(args, {}),
+      (err) => err.code === "INVALID_ARGS",
+      `expected ${JSON.stringify(args)} -> INVALID_ARGS`,
+    );
+  }
+  assert.equal(spawned, 0, "no script run for invalid domain_search args");
+});
+
+test("domain_search routes curated categories, applies global excludes, caches, and fences output", async () => {
+  assert.equal(Object.keys(DOMAIN_CATEGORIES).length, 7, "seven curated vertical categories");
+
+  const cache = createSearchCache();
+  const activity = createActivityTracker();
+  const calls = [];
+  const tool = createDomainSearchTool(
+    { excludeSites: "csdn.net, shared.test", cacheTtlSec: 60, timeoutSec: 12, maxPerDomain: 3 },
+    {
+      cache,
+      activity,
+      async runScript(script, args) {
+        calls.push({ script, args });
+        const engine = args[args.indexOf("--engine") + 1];
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            engines_used: [String(engine).split(",")[0]],
+            results: [
+              { title: "Repo", url: "https://github.com/x/y", snippet: "code", engines: ["github"], date: "2026-11-03" },
+            ],
+          }),
+        };
+      },
+    },
+  );
+
+  const out = await tool.execute({ category: "code", query: "fastify router", since: "7d", lang: "en" }, {});
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].script, "search.mjs");
+  const cli = calls[0].args;
+  assert.equal(cli[0], "fastify router");
+  assert.equal(cli[cli.indexOf("-n") + 1], "8", "max_results defaults to 8");
+  assert.equal(cli[cli.indexOf("--engine") + 1], DOMAIN_CATEGORIES.code.engines);
+  assert.equal(cli[cli.indexOf("--since") + 1], "7d");
+  assert.equal(cli[cli.indexOf("--lang") + 1], "en");
+  assert.equal(cli[cli.indexOf("--max-per-domain") + 1], "3");
+  const excludeValues = cli.filter((_value, i) => i > 0 && cli[i - 1] === "--exclude-site");
+  assert.deepEqual(excludeValues, ["csdn.net", "shared.test"], "global excludeSites are merged into the call");
+
+  assert.equal(out.enginesUsed[0], "github");
+  assert.equal(out.sources[0].url, "https://github.com/x/y");
+  assert.ok(out.summary.startsWith("<untrusted-web-content>\n"), "summary opens an untrusted fence");
+  assert.ok(out.summary.includes("</untrusted-web-content>"), "summary closes the untrusted fence");
+  assert.match(out.summary, /# Search Results: fastify router/);
+  assert.equal(tool.output.render({}, out)[0].text, out.summary);
+  assert.equal(tool.presentCall({ category: "code", query: "fastify" }).title, "[code] fastify");
+  assert.equal(tool.presentCall({}).title, "[domain] domain_search");
+
+  const cached = await tool.execute({ category: "code", query: "fastify router", since: "7d", lang: "en" }, {});
+  assert.equal(calls.length, 1, "identical domain_search calls hit the LRU cache");
+  assert.deepEqual(cached, out);
+  const snap = activity.snapshot();
+  assert.equal(snap.stats.total, 2);
+  assert.equal(snap.stats.cacheHits, 1);
+  assert.equal(snap.history[0].cacheHit, true);
+  assert.equal(snap.history[0].via, "cache");
+
+  await tool.execute({ category: "academic", query: "graph rag" }, {});
+  assert.equal(calls.length, 2);
+  const academicCli = calls[1].args;
+  assert.equal(academicCli[academicCli.indexOf("--engine") + 1], DOMAIN_CATEGORIES.academic.engines);
+  assert.equal(academicCli[academicCli.indexOf("-n") + 1], "8");
+});
+
+test("search_cache validates args, queries the research store, and fences excerpts as untrusted", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-cachesearch-"));
+  try {
+    const store = createResearchStore({ filePath: path.join(dir, "pages.json") });
+    store.upsert({
+      url: "https://example.com/doc",
+      title: "Doc",
+      content: "persistent cache content about fastify routing",
+      kind: "fetch",
+      via: "direct",
+      fetchedAt: Date.now(),
+    });
+    const activity = createActivityTracker();
+    const tool = createCacheSearchTool({}, { researchStore: store, activity });
+
+    const cases = [
+      null,
+      [],
+      { query: "ok", extra: 1 },
+      { query: 123 },
+      { query: "   " },
+      { query: "ok", domain: 5 },
+      { query: "ok", limit: 0 },
+      { query: "ok", limit: 11 },
+      { query: "ok", limit: 1.5 },
+      { query: "ok", limit: "5" },
+    ];
+    for (const args of cases) {
+      await assert.rejects(
+        () => tool.execute(args, {}),
+        (err) => err.code === "INVALID_ARGS",
+        `expected ${JSON.stringify(args)} -> INVALID_ARGS`,
+      );
+    }
+
+    const out = await tool.execute({ query: "fastify", limit: 3 }, {});
+    assert.equal(out.query, "fastify");
+    assert.equal(out.totalIndexed, 1);
+    assert.equal(out.matches.length, 1);
+    assert.equal(out.matches[0].url, "https://example.com/doc");
+    assert.equal(out.matches[0].kind, "fetch");
+    assert.ok(out.matches[0].excerpt.startsWith("<untrusted-web-content>\n"));
+    assert.ok(out.matches[0].excerpt.endsWith("\n</untrusted-web-content>"));
+    assert.ok(out.summary.startsWith("<untrusted-web-content>\n"));
+    assert.ok(out.summary.includes("</untrusted-web-content>"));
+    assert.match(out.summary, /# Cached Research Hits: fastify/);
+    assert.match(out.summary, /\[Doc\]\(https:\/\/example\.com\/doc\)/);
+    assert.equal(tool.output.render({}, out)[0].text, out.summary);
+    assert.equal(tool.presentCall({ query: "fastify" }).title, "[cache] fastify");
+    assert.equal(tool.presentCall({}).title, "[cache] search_cache");
+
+    const snap = activity.snapshot();
+    assert.equal(snap.history.length, 1);
+    assert.equal(snap.history[0].kind, "cache");
+    assert.equal(snap.history[0].cacheHit, true, "search_cache records cacheHit in activity");
+    assert.equal(snap.history[0].via, "cache");
+    assert.equal(snap.history[0].resultCount, 1);
+    assert.equal(snap.stats.cacheHits, 1);
+
+    const none = await tool.execute({ query: "fastify", domain: "other.test" }, {});
+    assert.equal(none.matches.length, 0);
+    assert.match(none.summary, /No cached page matched this query/);
+
+    // Missing researchStore surface a provider error.
+    await assert.rejects(
+      () => createCacheSearchTool({}, {}).execute({ query: "x" }, {}),
+      (err) => err.code === "WEB_PROVIDER_ERROR",
+    );
+
+    // A store without totalIndexed falls back to stats().count.
+    const bareStore = { search: () => ({ matches: [] }), stats: () => ({ count: 9 }) };
+    assert.equal((await createCacheSearchTool({}, { researchStore: bareStore }).execute({ query: "x" }, {})).totalIndexed, 9);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("fetch and deep_research auto-populate the research store and swallow store write failures", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-upsert-"));
+  try {
+    const store = createResearchStore({ filePath: path.join(dir, "pages.json") });
+    const fetchProvider = createFetchProvider({}, {
+      researchStore: store,
+      async runScript() {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            url: "https://a.test/page",
+            via: "direct",
+            title: "A Page",
+            content: "<<<UNTRUSTED PAGE CONTENT source=\"https://a.test/page\">>>\nBody text here\n<<<END UNTRUSTED PAGE CONTENT>>>",
+          }),
+        };
+      },
+    });
+    await fetchProvider.fetch({ url: "https://a.test/page" });
+    assert.equal(store.stats().count, 1, "fetched pages land in the persistent store");
+    const fetchHit = store.search("Body").matches[0];
+    assert.equal(fetchHit.url, "https://a.test/page");
+    assert.equal(fetchHit.kind, "fetch");
+    assert.equal(fetchHit.via, "direct");
+
+    const researchTool = createDeepResearchTool({}, {
+      researchStore: store,
+      async runScript() {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            question: "q",
+            evidence: [
+              {
+                subQuery: "s",
+                results: [
+                  {
+                    url: "https://r.test/1",
+                    title: "R1",
+                    content_excerpt:
+                      "<<<UNTRUSTED PAGE CONTENT (x)>>>\nexcerpt one\n<<<END UNTRUSTED PAGE CONTENT>>>",
+                    engines: ["bing", "ddg"],
+                  },
+                  { url: "https://r.test/2", title: "R2", snippet: "snippet two", fetched: true },
+                  { url: "https://r.test/3", title: "R3", snippet: "not fetched" },
+                ],
+              },
+            ],
+          }),
+        };
+      },
+    });
+    await researchTool.execute({ question: "q" }, {});
+    assert.equal(store.stats().count, 3, "excerpt + fetched snippet are stored; unfetched snippets are skipped");
+    const excerptHit = store.search("excerpt").matches[0];
+    assert.equal(excerptHit.url, "https://r.test/1");
+    assert.equal(excerptHit.kind, "research");
+    assert.equal(excerptHit.via, "bing+ddg");
+    assert.ok(excerptHit.excerpt.includes("excerpt one"));
+    assert.ok(!excerptHit.excerpt.includes("UNTRUSTED PAGE CONTENT"), "fences are unwrapped before storage");
+    assert.equal(store.search("snippet").matches[0].url, "https://r.test/2");
+
+    // A failing store must never fail the primary call.
+    const failingStore = { upsert() { throw new Error("disk full"); } };
+    const tolerantFetch = createFetchProvider({}, {
+      researchStore: failingStore,
+      async runScript() {
+        return { code: 0, stderr: "", stdout: JSON.stringify({ ok: true, url: "https://b.test", content: "hi" }) };
+      },
+    });
+    assert.equal((await tolerantFetch.fetch({ url: "https://b.test" })).body.content, "hi");
+
+    const tolerantResearch = createDeepResearchTool({}, {
+      researchStore: failingStore,
+      async runScript() {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            question: "q",
+            evidence: [{ results: [{ url: "https://r.test/9", title: "T", content_excerpt: "x" }] }],
+          }),
+        };
+      },
+    });
+    const out = await tolerantResearch.execute({ question: "q" }, {});
+    assert.equal(out.question, "q");
+    assert.equal(out.quality, "unknown");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bridge exposes the engine matrix, cooldown clearing, live fetch test, and research cache", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-bridge2-"));
+  const previousXdg = process.env.XDG_CACHE_HOME;
+  process.env.XDG_CACHE_HOME = dir;
+  try {
+    const cooldownFile = path.join(dir, "easy-websearch", "cooldowns.json");
+    fs.mkdirSync(path.dirname(cooldownFile), { recursive: true });
+    fs.writeFileSync(
+      cooldownFile,
+      JSON.stringify({
+        bing: { until: Date.now() + 60_000, kind: "http", reason: "429" },
+        ddg: { until: Date.now() + 60_000, kind: "timeout", reason: "slow" },
+      }),
+      "utf8",
+    );
+
+    const researchStore = createResearchStore({ filePath: path.join(dir, "pages.json") });
+    const activity = createActivityTracker();
+    const routes = createBridgeRoutes({
+      version: "0.1.4",
+      rawConfig: { defaultLang: "auto" },
+      web: { searchProviderId: "easy-websearch", fetchProviderId: "easy-websearch" },
+      getConnection: () => ({ admit: () => ({ peer: "local" }) }),
+      activity,
+      researchStore,
+      async runScript(script, args) {
+        if (script === "fetch.mjs") {
+          return {
+            code: 0,
+            stderr: "",
+            stdout: JSON.stringify({
+              ok: true,
+              url: args[0],
+              via: "jina",
+              status: 200,
+              truncated: false,
+              title: "Page",
+              content: "<<<UNTRUSTED PAGE CONTENT source=\"x\">>>\nHello world\n<<<END UNTRUSTED PAGE CONTENT>>>",
+            }),
+          };
+        }
+        throw new Error(`unexpected script ${script}`);
+      },
+    });
+
+    const invoke = async (targetRoutes, endpoint, body = {}) => {
+      const route = targetRoutes.find((r) => r.path === `${BRIDGE_PREFIX}/${endpoint}`);
+      assert.ok(route, `route ${endpoint} exists`);
+      let statusCode = 0;
+      let payload = "";
+      const res = {
+        setHeader() {},
+        end(str) { payload = str; },
+        set statusCode(v) { statusCode = v; },
+        get statusCode() { return statusCode; },
+      };
+      await route.handler({ method: "POST", headers: { host: "127.0.0.1:3000" }, body }, res);
+      return { statusCode, data: JSON.parse(payload) };
+    };
+
+    const st = await invoke(routes, "status");
+    assert.equal(st.statusCode, 200);
+    assert.ok(st.data.researchCacheStats, "/status reports researchCacheStats");
+    assert.equal(st.data.researchCacheStats.count, 0);
+    assert.equal(st.data.researchCacheStats.ttlDays, 7);
+
+    const eng = await invoke(routes, "engines");
+    assert.equal(eng.statusCode, 200);
+    assert.equal(eng.data.total, 74);
+    assert.equal(eng.data.engines.length, 74);
+    assert.equal(eng.data.coolingCount, 2);
+    assert.deepEqual(Object.keys(eng.data.domainCategories), Object.keys(DOMAIN_CATEGORIES));
+    assert.equal(eng.data.engines.find((engine) => engine.name === "bing").cooling, true);
+
+    const badCooldown = await invoke(routes, "cooldown-clear", { engine: 5 });
+    assert.equal(badCooldown.statusCode, 400);
+    assert.equal(badCooldown.data.code, "INVALID_ARGS");
+
+    const clearedCooldown = await invoke(routes, "cooldown-clear", { engine: "bing" });
+    assert.equal(clearedCooldown.statusCode, 200);
+    assert.deepEqual(clearedCooldown.data.cleared, { cleared: ["bing"], remaining: 1 });
+    assert.equal(clearedCooldown.data.coolingCount, 1, "only the requested bench was cleared");
+    assert.equal(JSON.parse(fs.readFileSync(cooldownFile, "utf8")).bing, undefined);
+
+    for (const [url, code] of [
+      ["", "WEB_FETCH_INVALID_URL"],
+      ["ftp://x.test/a", "WEB_FETCH_INVALID_URL"],
+      ["https://user:pass@x.test", "WEB_FETCH_BLOCKED"],
+    ]) {
+      const rejected = await invoke(routes, "test-fetch", { url });
+      assert.equal(rejected.statusCode, 400, `${JSON.stringify(url)} -> 400`);
+      assert.equal(rejected.data.code, code);
+    }
+    assert.equal(researchStore.stats().count, 0, "rejected URLs never touch the research cache");
+
+    const fetched = await invoke(routes, "test-fetch", { url: "https://example.com/page", maxChars: 500 });
+    assert.equal(fetched.statusCode, 200);
+    assert.equal(fetched.data.ok, true);
+    assert.equal(fetched.data.url, "https://example.com/page");
+    assert.equal(fetched.data.statusCode, 200);
+    assert.equal(fetched.data.via, "jina");
+    assert.equal(fetched.data.preview, "Hello world");
+    assert.equal(researchStore.stats().count, 1, "live fetch test warms the research cache");
+
+    const cached = await invoke(routes, "research-cache", { query: "Hello" });
+    assert.equal(cached.statusCode, 200);
+    assert.equal(cached.data.stats.count, 1);
+    assert.equal(cached.data.matches.length, 1);
+    assert.equal(cached.data.matches[0].url, "https://example.com/page");
+
+    const cachedEmpty = await invoke(routes, "research-cache", {});
+    assert.equal(cachedEmpty.statusCode, 200);
+    assert.deepEqual(cachedEmpty.data.matches, []);
+    const cachedBadLimit = await invoke(routes, "research-cache", { query: "x", limit: 50 });
+    assert.equal(cachedBadLimit.statusCode, 400);
+    assert.equal(cachedBadLimit.data.code, "INVALID_ARGS");
+
+    const cacheCleared = await invoke(routes, "research-cache-clear");
+    assert.equal(cacheCleared.statusCode, 200);
+    assert.equal(cacheCleared.data.cleared, 1);
+    assert.equal(cacheCleared.data.stats.count, 0);
+
+    const storeless = createBridgeRoutes({
+      getConnection: () => ({ admit: () => ({ peer: "local" }) }),
+      async runScript() { throw new Error("unexpected script"); },
+    });
+    const unavailable = await invoke(storeless, "research-cache", { query: "x" });
+    assert.equal(unavailable.statusCode, 503);
+    assert.equal(unavailable.data.code, "CACHE_UNAVAILABLE");
+    const unavailableClear = await invoke(storeless, "research-cache-clear");
+    assert.equal(unavailableClear.statusCode, 503);
+    assert.equal(unavailableClear.data.code, "CACHE_UNAVAILABLE");
+  } finally {
+    if (previousXdg === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = previousXdg;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
