@@ -42,6 +42,39 @@ function sanitizeSources(sources) {
   return out;
 }
 
+function emptyEngineAggregate(engine) {
+  return { engine, total: 0, ok: 0, error: 0, totalDurationMs: 0 };
+}
+
+/** Accumulate per-engine counters for one completed run (aborted runs count as errors). */
+function accumulateEngineTotals(store, run) {
+  for (const engine of run.engines) {
+    let agg = store.get(engine);
+    if (!agg) {
+      agg = emptyEngineAggregate(engine);
+      store.set(engine, agg);
+    }
+    agg.total += 1;
+    if (run.status === "ok") agg.ok += 1;
+    else agg.error += 1;
+    agg.totalDurationMs += run.durationMs;
+  }
+}
+
+/** Shape raw engine aggregates for the Activity panel, best engines first. */
+function toEngineStats(aggregates) {
+  return aggregates
+    .map((agg) => ({
+      engine: agg.engine,
+      total: agg.total,
+      ok: agg.ok,
+      error: agg.error,
+      successRate: agg.total > 0 ? agg.ok / agg.total : 0,
+      avgDurationMs: agg.total > 0 ? Math.round(agg.totalDurationMs / agg.total) : 0,
+    }))
+    .sort((a, b) => b.total - a.total || b.successRate - a.successRate || a.engine.localeCompare(b.engine));
+}
+
 function sanitizeEngines(engines) {
   if (!Array.isArray(engines)) return [];
   const seen = new Set();
@@ -61,6 +94,8 @@ export function createActivityTracker() {
   let seq = 0;
   const inFlight = new Map();
   const history = [];
+  /** Per-engine lifetime aggregates, refreshed on every completed run. */
+  const engineTotals = new Map();
   const totals = {
     total: 0,
     ok: 0,
@@ -120,6 +155,7 @@ export function createActivityTracker() {
     totals[status] += 1;
     if (finished.cacheHit) totals.cacheHits += 1;
     totals.totalDurationMs += finished.durationMs;
+    accumulateEngineTotals(engineTotals, finished);
     history.unshift(finished);
     if (history.length > ACTIVITY_LIMITS.HISTORY_MAX) {
       history.length = ACTIVITY_LIMITS.HISTORY_MAX;
@@ -145,16 +181,38 @@ export function createActivityTracker() {
       .filter(match)
       .map((item) => ({ ...item, durationMs: Math.max(0, Date.now() - item.startedAt) }));
     const recent = history.filter(match);
+
+    // Every session id the Activity panel can filter by (running + completed).
+    const sessions = [...new Set(
+      [...inFlight.values(), ...history]
+        .map((item) => String(item.sessionId || "").trim())
+        .filter(Boolean),
+    )].sort();
+
+    // Session filtering must stay accurate, so a filtered view re-derives engine
+    // stats from the matched runs only; the unfiltered view reuses the lifetime
+    // aggregates accumulated across completed runs.
+    const engineAggregates = filter
+      ? (() => {
+        const scoped = new Map();
+        for (const run of recent) accumulateEngineTotals(scoped, run);
+        return [...scoped.values()];
+      })()
+      : [...engineTotals.values()];
+
+    const durationTotalMs = recent.reduce((sum, item) => sum + item.durationMs, 0);
     return {
       inFlight: active,
       history: recent,
+      sessions,
+      engineStats: toEngineStats(engineAggregates),
       stats: {
-        total: totals.total,
-        ok: totals.ok,
-        error: totals.error,
-        aborted: totals.aborted,
-        cacheHits: totals.cacheHits,
-        avgDurationMs: totals.total > 0 ? Math.round(totals.totalDurationMs / totals.total) : 0,
+        total: recent.length,
+        ok: recent.filter((item) => item.status === "ok").length,
+        error: recent.filter((item) => item.status === "error").length,
+        aborted: recent.filter((item) => item.status === "aborted").length,
+        cacheHits: recent.filter((item) => item.cacheHit).length,
+        avgDurationMs: recent.length > 0 ? Math.round(durationTotalMs / recent.length) : 0,
         active: active.length,
         historyCount: recent.length,
       },
@@ -165,6 +223,14 @@ export function createActivityTracker() {
     const filter = String(sessionId || "").trim();
     if (!filter) {
       history.length = 0;
+      // A full clear also drops the lifetime aggregates so the panel reads empty.
+      totals.total = 0;
+      totals.ok = 0;
+      totals.error = 0;
+      totals.aborted = 0;
+      totals.cacheHits = 0;
+      totals.totalDurationMs = 0;
+      engineTotals.clear();
       return { cleared: true };
     }
     for (let i = history.length - 1; i >= 0; i -= 1) {

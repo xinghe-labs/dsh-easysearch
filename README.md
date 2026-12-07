@@ -12,11 +12,28 @@ English | [简体中文](README.zh-CN.md)
 - **Optional `domain_search` tool**: one call routes straight at a curated engine family — `code`, `docs`, `academic`, `news`, `cn_dev`, `ai_ml`, or `qa` — skipping generic ranking; live-toggleable via `enableDomainSearch`.
 - **Persistent local research cache + `search_cache` tool**: pages fetched by `web_fetch` / `deep_research` (and the live fetch test) are stored under DSH's cache directory, Unicode-sanitized and TTL-pruned; `search_cache` answers from that store with zero network calls, and the settings page can search or clear it.
 - **Native Visual Settings UI & Observability**:
-  - **Settings → Easy WebSearch**, **Plugins → Easy WebSearch**, and a **standalone main workspace panel** (left sidebar entry + `/easy-search`) edit all 17 plugin options and switch providers live, with EN/ZH copy, validation, per-field reset, and save/discard/revert controls.
+  - **Settings → Easy WebSearch**, **Plugins → Easy WebSearch**, and a **standalone main workspace panel** (left sidebar entry + `/easy-search`) edit all 20 plugin options and switch providers live in both Light and Dark themes, with EN/ZH copy, validation, per-field reset, and save/discard/revert controls.
   - **Visual Engine Matrix & Cooldown Manager**: all 74 engines grouped by tier (`always`, `vertical`, `keyed`, `self-hosted`, `opt-in`) with live readiness, credential state, `--since` support, and per-engine cooldown badges; one-click **Clear cooldown** / **Clear all cooldowns**.
+  - **Optional local Chrome/Edge SPA fetch fallback**: opt-in `enableBrowserFetch` + explicit `browserPath` fallback for JS-heavy SPA pages with SSRF guard and `slimHtml` extraction.
   - **DSH Credentials Center** integration for optional API keys (never echoed to the browser; priority: Credentials Center → Environment).
   - **Engine Health Doctor, Live Fetch Test, in-process LRU search cache, and a SemVer version update check** (direct engine hits are clearly distinguished from fallbacks; the fetch test previews real Markdown with `via` / HTTP status / chars / duration).
-  - **Slash commands** (`/easy-search-engine`, `/easy-search`) and a **Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with `all` / `search` / `fetch` / `research` filters, cache-hit badges, and total/cache-hit/average-duration stats.
+  - **Slash commands** (`/easy-search-engine`, `/easy-search`), bilingual dynamic `systemPrompt` (`promptLang`), and a **Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with session filtering, visibility-aware polling, per-engine success-rate/latency leaderboard, and cache-hit badges.
+
+---
+
+## Screenshots (Light & Dark Mode)
+
+| Standalone Workspace (Light) | Standalone Workspace (Dark) |
+| --- | --- |
+| ![Workspace Light](docs/screenshots/workspace-light.png) | ![Workspace Dark](docs/screenshots/workspace-dark.png) |
+
+| 74-Engine Matrix (Light) | 74-Engine Matrix (Dark) |
+| --- | --- |
+| ![Engine Matrix Light](docs/screenshots/engine-matrix-light.png) | ![Engine Matrix Dark](docs/screenshots/engine-matrix-dark.png) |
+
+| Settings Modal (Light) | Settings Modal (Dark) |
+| --- | --- |
+| ![Settings Light](docs/screenshots/settings-light.png) | ![Settings Dark](docs/screenshots/settings-dark.png) |
 - **Non-invasive adoption & safe recovery**: adopts `web.searchProvider` / `fetchProvider` at runtime only when still at DSH factory defaults (yielding to other third-party search plugins), leaves no dangling static `web` patch, and ships a standalone `npx dsh-easysearch-restore` CLI.
 - **Pure ESM, zero build step**: depends only on `easy-websearch` (which itself has zero dependencies).
 
@@ -83,7 +100,7 @@ For declarative or CLI/TUI profiles, `cordis.patch.yml` and `--patch` remain ful
 
 ## Settings
 
-All 17 options are live-editable from the Visual Settings UI:
+All 20 options are live-editable from the Visual Settings UI:
 
 - **Settings → Easy WebSearch** (standalone page), or
 - **Plugins → Easy WebSearch** (compact bundle form), or
@@ -96,6 +113,7 @@ For declarative, CLI, or TUI profiles, the same options remain available in your
 | Field | Default | Description |
 | --- | --- | --- |
 | `defaultLang` | `"auto"` | Default language/region boost (`"auto"`, `"zh"`, `"en"`) |
+| `promptLang` | `"auto"` | Dynamic `systemPrompt` language (`"auto"` follows `defaultLang`, `"zh"`, `"en"`) |
 | `fast` | `false` | Smaller engine pool and shorter timeout for quick lookups |
 | `direct` | `false` | Bypass `HTTP(S)_PROXY` for all search and fetch requests |
 | `maxPerDomain` | `3` | Max results per domain in the head of fused results (`0` = unlimited) |
@@ -112,6 +130,8 @@ For declarative, CLI, or TUI profiles, the same options remain available in your
 | `proxyUrl` | `""` | Optional HTTP(S) proxy URL for child search/fetch requests (e.g. `http://127.0.0.1:7890`); ignored when `direct` is on |
 | `cacheTtlSec` | `60` | In-process LRU search cache TTL in seconds (`0` disables caching, max `300`) |
 | `searxngBaseUrl` | `""` | Optional self-hosted SearXNG URL (e.g. `http://localhost:8080`) |
+| `enableBrowserFetch` | `false` | Optional local Chrome/Edge headless SPA fallback when primary fetch fails or returns an empty shell (`<120` chars) |
+| `browserPath` | `""` | Optional explicit Chrome/Edge executable path (if set and missing, browser fallback is explicitly skipped) |
 
 Optional engine API keys (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SERPER_API_KEY`, `EXA_API_KEY`, `FIRECRAWL_API_KEY`, `BOCHA_API_KEY`, `METASO_API_KEY`, etc.) are automatically picked up from the DSH host environment when set. See [easy-websearch providers](https://github.com/xinghe-labs/easy-websearch/blob/main/references/providers.md) for all 74 engines.
 

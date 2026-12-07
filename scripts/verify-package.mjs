@@ -7,7 +7,9 @@
  *   2. `cordis.patch.yml` mounts `dsh-easysearch` and never statically overrides `- id: web`.
  *   3. `market-index.json` satisfies plugin market index format 1, and additionally passes
  *      `parseMarketIndex` when `@deepseek-ai/dsh-plugin-market-index` is resolvable.
- *   4. `npm pack --dry-run --json` ships every runtime file and leaks no repository-only file.
+ *   4. `client.js` keeps exact EN/ZH string-table parity and requires only `react`
+ *      (never a DSH UI primitive package).
+ *   5. `npm pack --dry-run --json` ships every runtime file and leaks no repository-only file.
  *
  * Usage:
  *   node scripts/verify-package.mjs
@@ -54,10 +56,11 @@ const REQUIRED_TARBALL_FILES = [
   "src/restore.js",
   "src/safe-text.js",
   "src/cache.js",
+  "src/browser-fetch.js",
 ];
 
 /** Repository-only paths that must never reach the tarball. */
-const FORBIDDEN_TARBALL_DIRS = ["tests/", ".github/", "scripts/", "node_modules/"];
+const FORBIDDEN_TARBALL_DIRS = ["tests/", ".github/", "scripts/", "node_modules/", "docs/"];
 const FORBIDDEN_TARBALL_FILES = ["market-index.json"];
 const FORBIDDEN_TARBALL_EXTENSIONS = [".log", ".tgz", ".tgz.tmp"];
 
@@ -226,10 +229,10 @@ function verifyManifest() {
 
   check("package.json: files excludes repository-only paths", () => {
     const leaks = (pkg.files ?? []).filter((entry) =>
-      /^(?:tests|\.github|scripts|node_modules)\b/u.test(entry.replace(/^\.\//u, "")) || entry.includes("market-index.json"),
+      /^(?:tests|\.github|scripts|node_modules|docs)\b/u.test(entry.replace(/^\.\//u, "")) || entry.includes("market-index.json"),
     );
     expect(leaks.length === 0, `files must not publish ${leaks.join(", ")}`);
-    return "no tests/.github/scripts/market-index.json";
+    return "no tests/.github/scripts/docs/market-index.json";
   });
 
   check("package.json: dependencies is exactly the easy-websearch runtime dep", () => {
@@ -508,7 +511,127 @@ async function verifyWithParseMarketIndex() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. npm pack — the published tarball contents
+// 4. client.js — browser bundle hygiene
+// ---------------------------------------------------------------------------
+
+/** Packages the DSH web host does not hand to client bundles. */
+const CLIENT_FORBIDDEN_REQUIRES = [
+  "@deepseek-ai/dsh-client-ui-primitives",
+  "@deepseek-ai/dsh-client-ui-components",
+  "@deepseek-ai/dsh-client-ui-core",
+  "@deepseek-ai/dsh-client-ui-kit",
+  "@deepseek-ai/dsh-client-react",
+];
+/** The only module the DSH web client sandbox provides to a bundle. */
+const CLIENT_ALLOWED_REQUIRES = new Set(["react"]);
+const JS_KEY = /^[A-Za-z_$][\w$]*$/u;
+
+/** Slice `const <name> = { ... }` out of a source file with a string/comment-aware scan. */
+function extractObjectLiteral(source, varName) {
+  const marker = `const ${varName} = {`;
+  const start = source.indexOf(marker);
+  if (start === -1) throw new Error(`client.js is missing \`const ${varName} = {\``);
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = start + marker.length - 1; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote !== null) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "/") {
+      const newline = source.indexOf("\n", i);
+      if (newline === -1) break;
+      i = newline;
+      continue;
+    }
+    if (ch === "\"" || ch === "'" || ch === "`") { quote = ch; continue; }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start + marker.length - 1, i + 1);
+    }
+  }
+  throw new Error(`client.js \`${varName}\` object literal is not closed`);
+}
+
+/** Collect the top-level keys of a flat object literal (values are skipped). */
+function extractObjectKeys(literal) {
+  const inner = literal.slice(1, -1);
+  const keys = [];
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  let token = "";
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (quote !== null) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "/" && inner[i + 1] === "/") {
+      const newline = inner.indexOf("\n", i);
+      if (newline === -1) break;
+      i = newline;
+      token = "";
+      continue;
+    }
+    if (ch === "\"" || ch === "'" || ch === "`") { quote = ch; continue; }
+    if (ch === "{" || ch === "[" || ch === "(") { depth += 1; token = ""; continue; }
+    if (ch === "}" || ch === "]" || ch === ")") { depth -= 1; token = ""; continue; }
+    if (depth === 0 && ch === ":") {
+      const key = token.trim();
+      if (JS_KEY.test(key)) keys.push(key);
+      token = "";
+      continue;
+    }
+    if (depth === 0 && ch === ",") { token = ""; continue; }
+    token += ch;
+  }
+  return keys;
+}
+
+function verifyClientHygiene() {
+  let source;
+  try {
+    source = readFileSync(path.join(root, "client.js"), "utf8");
+  } catch (error) {
+    record("fail", "client.js is readable", error.message);
+    return;
+  }
+  record("ok", "client.js is readable");
+
+  check("client.js: en and zh string tables declare identical keys", () => {
+    const enKeys = extractObjectKeys(extractObjectLiteral(source, "en"));
+    const zhKeys = extractObjectKeys(extractObjectLiteral(source, "zh"));
+    expect(enKeys.length > 0, "the en string table declares no keys");
+    expect(zhKeys.length > 0, "the zh string table declares no keys");
+    const enOnly = enKeys.filter((key) => !zhKeys.includes(key));
+    const zhOnly = zhKeys.filter((key) => !enKeys.includes(key));
+    expect(enOnly.length === 0, `zh is missing: ${enOnly.join(", ")}`);
+    expect(zhOnly.length === 0, `en is missing: ${zhOnly.join(", ")}`);
+    return `${enKeys.length} keys in both`;
+  });
+
+  check("client.js: requires only react, never a DSH UI primitive package", () => {
+    const specifiers = [...source.matchAll(/\brequire\(\s*["'`]([^"'`]+)["'`]\s*\)/gu)].map((match) => match[1]);
+    const banned = specifiers.filter((specifier) =>
+      CLIENT_FORBIDDEN_REQUIRES.some((pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`)),
+    );
+    expect(banned.length === 0, `client.js requires DSH UI primitives: ${[...new Set(banned)].join(", ")}`);
+    const unexpected = specifiers.filter((specifier) => !CLIENT_ALLOWED_REQUIRES.has(specifier));
+    expect(unexpected.length === 0, `client.js requires packages the DSH web host does not provide: ${[...new Set(unexpected)].join(", ")}`);
+    return specifiers.length > 0 ? [...new Set(specifiers)].join(", ") : "no require() calls";
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 5. npm pack — the published tarball contents
 // ---------------------------------------------------------------------------
 
 function packTarballPaths() {
@@ -564,7 +687,7 @@ function verifyTarball() {
       return FORBIDDEN_TARBALL_EXTENSIONS.some((extension) => normalized.endsWith(extension));
     });
     expect(leaked.length === 0, `forbidden paths in the tarball: ${leaked.join(", ")}`);
-    return "no tests/.github/.env/scripts/market-index.json/*.log/*.tgz";
+    return "no tests/.github/.env/scripts/docs/market-index.json/*.log/*.tgz";
   });
 }
 
@@ -603,6 +726,7 @@ function sectionOf(label) {
   if (normalized.startsWith("package.json")) return "package.json — DSH bundle contract";
   if (normalized.startsWith("cordis.patch.yml")) return "cordis.patch.yml — bundle patch";
   if (normalized.startsWith("market-index.json")) return "market-index.json — plugin market index format 1";
+  if (normalized.startsWith("client.js")) return "client.js — browser bundle hygiene";
   if (normalized.startsWith("tarball") || normalized.startsWith("npm pack")) return "npm tarball — published contents";
   return "other";
 }
@@ -618,5 +742,6 @@ const manifest = (() => {
 })();
 verifyMarketIndexShape(manifest);
 await verifyWithParseMarketIndex();
+verifyClientHygiene();
 verifyTarball();
 report();

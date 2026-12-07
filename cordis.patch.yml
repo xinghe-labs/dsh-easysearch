@@ -29,3 +29,5 @@
         showSidebarEntry: true
         enableSlashCommands: true
         cacheTtlSec: 60
+        enableBrowserFetch: false
+        promptLang: auto

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -60,6 +61,13 @@ import {
   readCooldownState,
 } from "../src/catalog.js";
 import { createResearchStore, defaultResearchStorePath } from "../src/research-store.js";
+import {
+  detectBrowserBinary,
+  fetchWithLocalBrowser,
+  htmlToReadableMarkdown,
+  isPrivateOrLoopbackHost,
+  slimHtml,
+} from "../src/browser-fetch.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -181,12 +189,18 @@ test("buildConfigSchema builds all fields with expected volatility", () => {
     boolean: () => mkNode("boolean"),
     number: () => mkNode("number"),
     const: (v) => ({ kind: "const", value: v }),
-    union: (opts) => ({ ...mkNode("union"), opts }),
+    union: (opts) => {
+      const node = { ...mkNode("union"), opts };
+      node.default = (v) => { node.defaultValue = v; return node; };
+      node.description = (d) => { node.desc = d; return node; };
+      node.volatile = () => { node.volatileFlag = true; return node; };
+      return node;
+    },
   };
 
   const schema = plugin.buildConfigSchema(mockZ);
   assert.equal(schema.kind, "object");
-  assert.equal(Object.keys(schema.shape).length, 17, "all 17 live settings are declared");
+  assert.equal(Object.keys(schema.shape).length, 20, "all 20 live settings are declared");
   assert.equal(schema.shape.defaultLang.defaultValue, "auto");
   assert.equal(schema.shape.defaultLang.volatileFlag, true);
   assert.equal(schema.shape.fast.volatileFlag, true);
@@ -210,6 +224,22 @@ test("buildConfigSchema builds all fields with expected volatility", () => {
   assert.equal(schema.shape.excludeSites.kind, "string");
   assert.equal(schema.shape.proxyUrl.kind, "string");
   assert.equal(schema.shape.cacheTtlSec.kind, "number");
+
+  // v0.1.6 local-browser fallback + prompt language.
+  assert.equal(schema.shape.enableBrowserFetch.kind, "boolean");
+  assert.equal(schema.shape.enableBrowserFetch.defaultValue, false);
+  assert.equal(schema.shape.enableBrowserFetch.volatileFlag, true);
+  assert.equal(schema.shape.browserPath.kind, "string");
+  assert.equal(schema.shape.browserPath.defaultValue, "");
+  assert.equal(schema.shape.browserPath.volatileFlag, true);
+  assert.equal(schema.shape.promptLang.kind, "union");
+  assert.deepEqual(
+    schema.shape.promptLang.opts.map((opt) => opt.value),
+    ["auto", "zh", "en"],
+    "promptLang accepts auto/zh/en only",
+  );
+  assert.equal(schema.shape.promptLang.defaultValue, "auto");
+  assert.equal(schema.shape.promptLang.volatileFlag, true);
 
   // v0.1.4 tool/sidebar toggles: domain_search, search_cache, sidebar entry, slash commands.
   for (const key of ["enableDomainSearch", "enableCacheSearch", "showSidebarEntry", "enableSlashCommands"]) {
@@ -1558,14 +1588,15 @@ test("settings.section, settings.section.icon, and plugins.bundle.config render 
   const switches = findAll(sectionTree, (node) => node.props?.role === "switch");
   assert.equal(
     switches.length,
-    8,
-    "fast, direct, deep research, advanced search, domain search, cache search, sidebar entry, and slash commands",
+    9,
+    "fast, direct, deep research, advanced search, local browser fallback, domain search, cache search, sidebar entry, and slash commands",
   );
   assert.deepEqual(
     switches.map((node) => node.props.id).sort(),
     [
       "dsh-es-section-direct",
       "dsh-es-section-enableAdvancedSearch",
+      "dsh-es-section-enableBrowserFetch",
       "dsh-es-section-enableCacheSearch",
       "dsh-es-section-enableDeepResearch",
       "dsh-es-section-enableDomainSearch",
@@ -1594,7 +1625,7 @@ test("settings.section, settings.section.icon, and plugins.bundle.config render 
   const bundleText = collectText(bundleTree).join(" ");
   assert.match(bundleText, /Search & research preferences/);
   assert.match(bundleText, /Active web providers/);
-  assert.equal(findAll(bundleTree, (node) => node.props?.role === "switch").length, 8);
+  assert.equal(findAll(bundleTree, (node) => node.props?.role === "switch").length, 9);
   assert.ok(findByClass(bundleTree, "dsh-es-actionbar"), "bundle retains live save/discard/reset controls");
 });
 
@@ -1866,7 +1897,7 @@ test("bridge enforces fail-closed admission, host check, POST-only, doctor, test
   };
   const activity = createActivityTracker();
   const routes = createBridgeRoutes({
-    version: "0.1.5",
+    version: "0.1.6",
     rawConfig: { defaultLang: "auto" },
     web: { searchProviderId: "easy-websearch", fetchProviderId: "easy-websearch" },
     getCredentials: () => mockCreds,
@@ -1918,7 +1949,7 @@ test("bridge enforces fail-closed admission, host check, POST-only, doctor, test
 
   const st = await invoke("status");
   assert.equal(st.statusCode, 200);
-  assert.equal(st.data.version, "0.1.5");
+  assert.equal(st.data.version, "0.1.6");
   assert.equal(st.data.providers.searchProvider, "easy-websearch");
 
   const setOk = await invoke("credentials-set", { body: { ref: "EXA_API_KEY", value: "sk-test" } });
@@ -1944,21 +1975,21 @@ test("bridge enforces fail-closed admission, host check, POST-only, doctor, test
 });
 
 test("bridge /cache-clear reports stats and /check-update compares SemVer against a mock registry", async () => {
-  assert.equal(compareSemver("0.1.6", "0.1.5"), 1);
+  assert.equal(compareSemver("0.1.7", "0.1.6"), 1);
   assert.equal(compareSemver("v0.2.0", "0.1.9"), 1);
-  assert.equal(compareSemver("0.1.5", "0.1.5"), 0);
-  assert.equal(compareSemver("0.1.4", "0.1.5"), -1);
+  assert.equal(compareSemver("0.1.6", "0.1.6"), 0);
+  assert.equal(compareSemver("0.1.5", "0.1.6"), -1);
   assert.equal(compareSemver("0.1.10", "0.1.9"), 1, "numeric compare, not lexicographic");
-  assert.equal(compareSemver("0.1.6-rc.1", "0.1.5"), 1, "prerelease suffix ignored for ordering");
+  assert.equal(compareSemver("0.1.7-rc.1", "0.1.6"), 1, "prerelease suffix ignored for ordering");
 
   const cache = createSearchCache({ maxEntries: 4 });
   cache.set("a", { sources: [] }, 60);
   cache.set("b", { sources: [] }, 60);
 
-  let fetchPayload = { version: "0.1.6" };
+  let fetchPayload = { version: "0.1.7" };
   let fetchCalls = 0;
   const makeRoutes = (fetchImpl) => createBridgeRoutes({
-    version: "0.1.5",
+    version: "0.1.6",
     cache,
     getConnection: () => ({ admit: () => ({ peer: "local" }) }),
     fetchImpl,
@@ -1995,17 +2026,17 @@ test("bridge /cache-clear reports stats and /check-update compares SemVer agains
   const newer = await invoke(routes, "check-update");
   assert.equal(newer.statusCode, 200);
   assert.equal(newer.data.ok, true);
-  assert.equal(newer.data.currentVersion, "0.1.5");
-  assert.equal(newer.data.latestVersion, "0.1.6");
+  assert.equal(newer.data.currentVersion, "0.1.6");
+  assert.equal(newer.data.latestVersion, "0.1.7");
   assert.equal(newer.data.updateAvailable, true);
-  assert.equal(newer.data.releaseUrl, "https://github.com/xinghe-labs/dsh-easysearch/releases/tag/v0.1.6");
+  assert.equal(newer.data.releaseUrl, "https://github.com/xinghe-labs/dsh-easysearch/releases/tag/v0.1.7");
 
-  fetchPayload = { version: "0.1.5" };
+  fetchPayload = { version: "0.1.6" };
   const same = await invoke(routes, "check-update");
   assert.equal(same.data.updateAvailable, false);
-  assert.equal(same.data.latestVersion, "0.1.5");
+  assert.equal(same.data.latestVersion, "0.1.6");
 
-  fetchPayload = { version: "0.1.4" };
+  fetchPayload = { version: "0.1.5" };
   const older = await invoke(routes, "check-update");
   assert.equal(older.data.updateAvailable, false, "a newer local build never offers a downgrade");
   assert.equal(fetchCalls, 3);
@@ -2785,4 +2816,502 @@ test("bridge exposes the engine matrix, cooldown clearing, live fetch test, and 
     else process.env.XDG_CACHE_HOME = previousXdg;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function createMockBrowserChild(dom) {
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.stdout.setEncoding = () => {};
+  child.stderr.setEncoding = () => {};
+  child.kill = () => {};
+  setImmediate(() => {
+    if (dom) child.stdout.emit("data", dom);
+    child.emit("close", 0);
+  });
+  return child;
+}
+
+test("detectBrowserBinary treats an explicit browserPath as authoritative and auto-detects per platform", () => {
+  const explicit = detectBrowserBinary("D:/tools/chrome.exe", {
+    platform: "linux",
+    env: {},
+    existsSync: (target) => target === "D:/tools/chrome.exe",
+  });
+  assert.equal(explicit.found, true);
+  assert.equal(explicit.path, "D:/tools/chrome.exe");
+  assert.equal(explicit.source, "custom");
+  assert.equal(explicit.explicitMissing, false);
+
+  // An explicit path that is missing must never silently fall back to auto-detection.
+  const checked = [];
+  const missing = detectBrowserBinary("D:/nope/chrome.exe", {
+    platform: "win32",
+    env: { ProgramFiles: "C:\\Program Files" },
+    existsSync: (target) => {
+      checked.push(target);
+      return target !== "D:/nope/chrome.exe";
+    },
+  });
+  assert.equal(missing.found, false);
+  assert.equal(missing.source, "custom");
+  assert.equal(missing.explicitMissing, true);
+  assert.equal(missing.path, "D:/nope/chrome.exe");
+  assert.match(missing.reason, /browserPath does not exist/);
+  assert.deepEqual(checked, ["D:/nope/chrome.exe"], "explicit path never probes auto candidates");
+
+  const winChrome = path.win32.join("C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe");
+  const win = detectBrowserBinary("", {
+    platform: "win32",
+    env: {
+      ProgramFiles: "C:\\Program Files",
+      "ProgramFiles(x86)": "C:\\Program Files (x86)",
+      LOCALAPPDATA: "C:\\Users\\Q\\AppData\\Local",
+    },
+    existsSync: (target) => target === winChrome,
+  });
+  assert.equal(win.found, true);
+  assert.equal(win.source, "auto");
+  assert.equal(win.path, winChrome);
+
+  const darwinEdge = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+  const darwin = detectBrowserBinary("", {
+    platform: "darwin",
+    env: {},
+    existsSync: (target) => target === darwinEdge,
+  });
+  assert.equal(darwin.found, true);
+  assert.equal(darwin.path, darwinEdge);
+
+  const linuxChromium = "/usr/bin/chromium";
+  const linux = detectBrowserBinary("", {
+    platform: "linux",
+    env: {},
+    existsSync: (target) => target === linuxChromium,
+  });
+  assert.equal(linux.found, true);
+  assert.equal(linux.path, linuxChromium);
+
+  const none = detectBrowserBinary("", {
+    platform: "win32",
+    env: { ProgramFiles: "C:\\Program Files" },
+    existsSync: () => false,
+  });
+  assert.equal(none.found, false);
+  assert.equal(none.source, "auto");
+  assert.equal(none.explicitMissing, false);
+  assert.match(none.reason, /No local Chrome\/Edge binary/);
+});
+
+test("slimHtml and htmlToReadableMarkdown strip invisible bloat while preserving headings and code", () => {
+  const html = [
+    "<html><head>",
+    "<style>.x{color:red}</style>",
+    "<script>alert(\"hidden\")</script>",
+    "</head><body>",
+    "<!-- secret comment -->",
+    "<h1>Title &amp; More</h1>",
+    "<p>Hello &amp;lt; world</p>",
+    "<template><p>tpl text</p></template>",
+    "<noscript>noscript text</noscript>",
+    "<svg><text>svg text</text></svg>",
+    "<pre><code>const a = 1;\nif (a &lt; 2) {}</code></pre>",
+    "</body></html>",
+  ].join("\n");
+
+  const slim = slimHtml(html);
+  for (const hidden of ["hidden", "color:red", "secret comment", "tpl text", "noscript text", "svg text"]) {
+    assert.ok(!slim.includes(hidden), `${hidden} is stripped from the slim DOM`);
+  }
+  assert.match(slim, /Title &amp; More/);
+  assert.match(slim, /Hello &amp;lt; world/);
+
+  const markdown = htmlToReadableMarkdown(html);
+  assert.match(markdown, /^# Title & More/m, "headings become markdown headings");
+  assert.ok(markdown.includes("Hello &lt; world"), "&amp;lt; decodes exactly once to &lt;");
+  assert.ok(!markdown.includes("Hello < world"), "single-pass decoding does not double-decode");
+  assert.ok(markdown.includes("```\nconst a = 1;\nif (a < 2) {}\n```"), "pre/code survives as a code fence");
+  for (const hidden of ["hidden", "tpl text", "noscript text", "svg text", "secret comment"]) {
+    assert.ok(!markdown.includes(hidden), `${hidden} never reaches the markdown body`);
+  }
+
+  const surrogate = htmlToReadableMarkdown("<p>bad \uD800 text</p>");
+  assert.ok(!surrogate.includes("\uD800"), "lone surrogates are stripped");
+  assert.match(surrogate, /bad\s+text/);
+
+  assert.equal(slimHtml(""), "");
+  assert.equal(htmlToReadableMarkdown("<script>only()</script>"), "");
+});
+
+test("isPrivateOrLoopbackHost blocks loopback, private, link-local, and IPv6-mapped hosts", () => {
+  for (const host of [
+    "localhost",
+    "127.0.0.1",
+    "10.0.0.1",
+    "192.168.1.1",
+    "172.16.0.1",
+    "169.254.169.254",
+    "[::1]",
+    "::ffff:127.0.0.1",
+  ]) {
+    assert.equal(isPrivateOrLoopbackHost(host), true, `${host} is private or loopback`);
+  }
+  for (const host of ["example.com", "8.8.8.8"]) {
+    assert.equal(isPrivateOrLoopbackHost(host), false, `${host} is public`);
+  }
+});
+
+test("fetchWithLocalBrowser enforces SSRF guards before spawning and drives headless Chrome flags", async () => {
+  const spawnCalls = [];
+  const mustNotSpawn = () => {
+    spawnCalls.push("spawn");
+    throw new Error("pre-flight rejection must not spawn a browser");
+  };
+  const detect = () => ({ found: true, path: "/fake/chrome" });
+  const rejected = [
+    ["not-a-url", "WEB_FETCH_INVALID_URL"],
+    ["ftp://example.com/a", "WEB_FETCH_INVALID_URL"],
+    ["https://user:pass@example.com/a", "WEB_FETCH_BLOCKED"],
+    ["http://127.0.0.1/a", "WEB_FETCH_BLOCKED"],
+    ["http://[::1]/a", "WEB_FETCH_BLOCKED"],
+  ];
+  for (const [url, code] of rejected) {
+    const result = await fetchWithLocalBrowser(url, { detectImpl: detect, spawnImpl: mustNotSpawn });
+    assert.equal(result.ok, false, `${url} is rejected`);
+    assert.equal(result.code, code, `${url} -> ${code}`);
+  }
+  assert.equal(spawnCalls.length, 0, "no browser process for pre-flight rejections");
+
+  const unavailable = await fetchWithLocalBrowser("https://example.com/a", {
+    detectImpl: () => ({ found: false, path: "", reason: "No local Chrome/Edge binary found" }),
+    spawnImpl: mustNotSpawn,
+  });
+  assert.equal(unavailable.ok, false);
+  assert.equal(unavailable.code, "BROWSER_UNAVAILABLE");
+  assert.equal(spawnCalls.length, 0);
+
+  const calls = [];
+  const spawn = (bin, args, opts) => {
+    calls.push({ bin, args, opts });
+    return createMockBrowserChild("<html><body><h1>Hello Browser</h1><p>Rendered body</p></body></html>");
+  };
+  const ok = await fetchWithLocalBrowser("https://example.com/page", {
+    proxyUrl: "http://127.0.0.1:7890",
+    detectImpl: detect,
+    spawnImpl: spawn,
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.via, "local-browser");
+  assert.match(ok.content, /Hello Browser/);
+  assert.equal(ok.chars, ok.content.length);
+  assert.equal(ok.truncated, false);
+  assert.equal(calls[0].bin, "/fake/chrome");
+  assert.ok(calls[0].args.includes("--headless=new"));
+  assert.ok(calls[0].args.includes("--dump-dom"));
+  assert.ok(calls[0].args.includes("--proxy-server=http://127.0.0.1:7890"));
+  assert.equal(calls[0].args.at(-1), "https://example.com/page");
+  assert.equal(calls[0].opts.windowsHide, true);
+
+  const directCalls = [];
+  const direct = await fetchWithLocalBrowser("https://example.com/page", {
+    proxyUrl: "http://127.0.0.1:7890",
+    direct: true,
+    detectImpl: detect,
+    spawnImpl: (bin, args, opts) => {
+      directCalls.push({ bin, args, opts });
+      return createMockBrowserChild("<html><body><h1>Hello Browser</h1></body></html>");
+    },
+  });
+  assert.equal(direct.ok, true);
+  assert.ok(!directCalls[0].args.includes("--proxy-server=http://127.0.0.1:7890"), "direct skips the proxy flag");
+  assert.ok(directCalls[0].args.includes("--headless=new"));
+
+  const truncated = await fetchWithLocalBrowser("https://example.com/page", {
+    maxChars: 12,
+    detectImpl: detect,
+    spawnImpl: () => createMockBrowserChild("<html><body><h1>Hello Browser</h1><p>Rendered body</p></body></html>"),
+  });
+  assert.equal(truncated.ok, true);
+  assert.equal(truncated.chars, 12);
+  assert.equal(truncated.truncated, true);
+});
+
+test("fetch provider falls back to the local browser only for retryable failures and near-empty bodies", async () => {
+  const activity = createActivityTracker();
+  let browserCalls = 0;
+  const browserUrl = "https://example.com/browser";
+  const browserFetch = async (url) => {
+    browserCalls += 1;
+    return { ok: true, url, statusCode: 200, content: "# Browser\n\nrendered body", chars: 26, truncated: false };
+  };
+  const failing = (code) => async () => {
+    const err = new Error(`primary ${code}`);
+    err.code = code;
+    throw err;
+  };
+
+  const provider = createFetchProvider(
+    { enableBrowserFetch: true },
+    { activity, browserFetch, runScript: failing("WEB_FETCH_FAILED") },
+  );
+  const page = await provider.fetch({ url: browserUrl });
+  assert.equal(browserCalls, 1, "WEB_FETCH_FAILED retries through the browser");
+  assert.equal(page.url, browserUrl);
+  assert.equal(page.body.content, "[via local-browser]\n\n# Browser\n\nrendered body");
+  assert.equal(page.body.kind, "text");
+  assert.equal(page.truncated, false);
+  const snap = activity.snapshot();
+  assert.equal(snap.history.length, 1);
+  assert.equal(snap.history[0].status, "ok");
+  assert.equal(snap.history[0].via, "local-browser");
+
+  // A near-empty primary body (<120 chars after the meta line) also retries.
+  browserCalls = 0;
+  const nearEmpty = createFetchProvider(
+    { enableBrowserFetch: true },
+    {
+      browserFetch,
+      async runScript() {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({ ok: true, url: "https://example.com/shell", via: "direct", content: "tiny shell" }),
+        };
+      },
+    },
+  );
+  const shell = await nearEmpty.fetch({ url: "https://example.com/shell" });
+  assert.equal(browserCalls, 1, "near-empty body triggers the browser fallback");
+  assert.match(shell.body.content, /^\[via local-browser\]/);
+
+  // A healthy primary body must not invoke the browser.
+  browserCalls = 0;
+  const healthy = createFetchProvider(
+    { enableBrowserFetch: true },
+    {
+      browserFetch,
+      async runScript() {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            url: "https://example.com/full",
+            via: "direct",
+            content: "# Full page\n\n" + "x".repeat(200),
+          }),
+        };
+      },
+    },
+  );
+  const full = await healthy.fetch({ url: "https://example.com/full" });
+  assert.equal(browserCalls, 0, "a full primary body is returned as-is");
+  assert.match(full.body.content, /^\[via direct/);
+
+  // Non-retryable failures never touch the browser.
+  for (const code of ["WEB_FETCH_BLOCKED", "WEB_FETCH_INVALID_URL", "WEB_ABORTED"]) {
+    browserCalls = 0;
+    const skipProvider = createFetchProvider(
+      { enableBrowserFetch: true },
+      { browserFetch, runScript: failing(code) },
+    );
+    await assert.rejects(
+      () => skipProvider.fetch({ url: "https://example.com/skip" }),
+      (err) => err.code === code,
+    );
+    assert.equal(browserCalls, 0, `${code} never retries through the browser`);
+  }
+
+  // Toggling the feature off disables the fallback entirely.
+  browserCalls = 0;
+  const disabled = createFetchProvider(
+    { enableBrowserFetch: false },
+    { browserFetch, runScript: failing("WEB_FETCH_FAILED") },
+  );
+  await assert.rejects(
+    () => disabled.fetch({ url: "https://example.com/off" }),
+    (err) => err.code === "WEB_FETCH_FAILED",
+  );
+  assert.equal(browserCalls, 0, "enableBrowserFetch:false never falls back");
+
+  // Browser fallbacks are cached in the research store with via: local-browser.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-browser-store-"));
+  try {
+    const store = createResearchStore({ filePath: path.join(dir, "pages.json") });
+    browserCalls = 0;
+    const withStore = createFetchProvider(
+      { enableBrowserFetch: true },
+      { researchStore: store, browserFetch, runScript: failing("WEB_FETCH_FAILED") },
+    );
+    await withStore.fetch({ url: "https://example.com/cached" });
+    assert.equal(store.stats().count, 1);
+    const hit = store.search("rendered").matches[0];
+    assert.equal(hit.url, "https://example.com/cached");
+    assert.equal(hit.via, "local-browser");
+    assert.equal(hit.kind, "fetch");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("activity snapshot exposes sessions and per-engine stats scoped to a session", () => {
+  const tracker = createActivityTracker();
+  const okRun = tracker.begin({
+    kind: "search",
+    target: "alpha",
+    sessionId: "sess-2",
+    engines: ["bing", "ddg"],
+  });
+  tracker.finish(okRun, { resultCount: 2, engines: ["bing", "ddg"] });
+  const failedRun = tracker.begin({
+    kind: "search",
+    target: "beta",
+    sessionId: "sess-1",
+    engines: ["bing"],
+  });
+  tracker.fail(failedRun, new Error("boom"));
+
+  const snap = tracker.snapshot();
+  assert.deepEqual(snap.sessions, ["sess-1", "sess-2"], "sessions are sorted and unique");
+  assert.equal(snap.stats.total, 2);
+  assert.ok(Array.isArray(snap.engineStats));
+  const bing = snap.engineStats.find((entry) => entry.engine === "bing");
+  assert.equal(bing.total, 2);
+  assert.equal(bing.ok, 1);
+  assert.equal(bing.error, 1);
+  assert.equal(bing.successRate, 0.5);
+  for (const entry of snap.engineStats) {
+    assert.ok(entry.successRate >= 0 && entry.successRate <= 1, "successRate is a 0-1 ratio");
+    assert.ok(Number.isInteger(entry.avgDurationMs) && entry.avgDurationMs >= 0);
+  }
+
+  const scoped = tracker.snapshot("sess-1");
+  assert.equal(scoped.stats.total, 1, "stats are scoped to the session");
+  assert.equal(scoped.stats.ok, 0);
+  assert.equal(scoped.stats.error, 1);
+  assert.deepEqual(scoped.engineStats.map((entry) => entry.engine), ["bing"]);
+  assert.equal(scoped.engineStats[0].total, 1);
+  assert.equal(scoped.engineStats[0].ok, 0);
+  assert.equal(scoped.engineStats[0].error, 1);
+  assert.equal(scoped.engineStats[0].successRate, 0);
+
+  const anonymous = tracker.begin({ kind: "fetch", target: "anon" });
+  tracker.finish(anonymous, { resultCount: 1 });
+  assert.deepEqual(tracker.snapshot().sessions, ["sess-1", "sess-2"], "empty session ids are omitted");
+});
+
+test("buildSystemPrompt honors promptLang and advertises only active tools", () => {
+  const allTools = {
+    enableAdvancedSearch: true,
+    enableDeepResearch: true,
+    enableDomainSearch: true,
+    enableCacheSearch: true,
+  };
+
+  const zh = plugin.buildSystemPrompt({ ...allTools, promptLang: "zh" });
+  assert.match(zh, /多角度调研/);
+  assert.match(zh, /不可信数据/);
+  for (const tool of ["advanced_search", "deep_research", "domain_search", "search_cache"]) {
+    assert.ok(zh.includes(tool), `Chinese prompt mentions active tool ${tool}`);
+  }
+
+  const autoZh = plugin.buildSystemPrompt({ ...allTools, promptLang: "auto", defaultLang: "zh" });
+  assert.match(autoZh, /多角度调研/);
+  assert.match(autoZh, /生效路由参数/);
+
+  const en = plugin.buildSystemPrompt({ ...allTools, promptLang: "en", defaultLang: "zh" });
+  assert.match(en, /multi-engine RRF/);
+  assert.match(en, /untrusted/);
+  assert.doesNotMatch(en, /多角度调研/);
+  for (const tool of ["advanced_search", "deep_research", "domain_search", "search_cache"]) {
+    assert.ok(en.includes(tool), `English prompt mentions active tool ${tool}`);
+  }
+
+  const disabled = plugin.buildSystemPrompt({
+    promptLang: "en",
+    enableAdvancedSearch: false,
+    enableDeepResearch: false,
+    enableDomainSearch: false,
+    enableCacheSearch: false,
+  });
+  for (const tool of ["advanced_search", "deep_research", "domain_search", "search_cache"]) {
+    assert.ok(!disabled.includes(tool), `disabled tool ${tool} is not advertised`);
+  }
+  assert.match(disabled, /web_search/);
+  assert.match(disabled, /web_fetch/);
+});
+
+test("bridge /status reports browserStatus, /activity returns sessions and engineStats, and /test-fetch honors useBrowser", async () => {
+  const activity = createActivityTracker();
+  const run = activity.begin({ kind: "search", target: "bridge-run", sessionId: "bridge-sess", engines: ["bing"] });
+  activity.finish(run, { resultCount: 1, engines: ["bing"] });
+
+  let scriptCalls = 0;
+  const routes = createBridgeRoutes({
+    rawConfig: { browserPath: "D:/definitely/missing/chrome.exe", enableBrowserFetch: true },
+    getConnection: () => ({ admit: () => ({ peer: "local" }) }),
+    activity,
+    async runScript() {
+      scriptCalls += 1;
+      return {
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          ok: true,
+          url: "https://example.com/primary",
+          via: "direct",
+          content: "Hello",
+        }),
+      };
+    },
+  });
+
+  const invoke = async (endpoint, body = {}) => {
+    const route = routes.find((r) => r.path === `${BRIDGE_PREFIX}/${endpoint}`);
+    assert.ok(route, `route ${endpoint} exists`);
+    let statusCode = 0;
+    let payload = "";
+    const res = {
+      setHeader() {},
+      end(str) { payload = str; },
+      set statusCode(v) { statusCode = v; },
+      get statusCode() { return statusCode; },
+    };
+    await route.handler({ method: "POST", headers: { host: "127.0.0.1:3000" }, body }, res);
+    return { statusCode, data: JSON.parse(payload) };
+  };
+
+  const status = await invoke("status");
+  assert.equal(status.statusCode, 200);
+  assert.ok(status.data.browserStatus, "/status includes browserStatus");
+  assert.equal(status.data.browserStatus.found, false);
+  assert.equal(status.data.browserStatus.explicitMissing, true);
+  assert.match(status.data.browserStatus.reason, /browserPath does not exist/);
+
+  const act = await invoke("activity");
+  assert.equal(act.statusCode, 200);
+  assert.deepEqual(act.data.sessions, ["bridge-sess"]);
+  assert.ok(Array.isArray(act.data.engineStats));
+  assert.equal(act.data.engineStats[0].engine, "bing");
+  assert.equal(act.data.engineStats[0].total, 1);
+  assert.ok(act.data.engineStats[0].successRate >= 0 && act.data.engineStats[0].successRate <= 1);
+
+  const actScoped = await invoke("activity", { sessionId: "bridge-sess" });
+  assert.equal(actScoped.statusCode, 200);
+  assert.equal(actScoped.data.stats.total, 1);
+  assert.equal(actScoped.data.engineStats[0].engine, "bing");
+
+  // useBrowser:true must route to the local browser and skip the primary fetch.mjs chain.
+  // A loopback URL is rejected by the browser SSRF guard before any process spawns.
+  const browserOnly = await invoke("test-fetch", { url: "http://127.0.0.1:9/", useBrowser: true });
+  assert.equal(browserOnly.statusCode, 400);
+  assert.equal(browserOnly.data.ok, false);
+  assert.equal(browserOnly.data.code, "WEB_FETCH_BLOCKED");
+  assert.equal(scriptCalls, 0, "useBrowser skips the primary fetch script");
+
+  const primary = await invoke("test-fetch", { url: "https://example.com/primary" });
+  assert.equal(primary.statusCode, 200);
+  assert.equal(primary.data.ok, true);
+  assert.equal(primary.data.via, "direct");
+  assert.equal(scriptCalls, 1, "the default path still runs fetch.mjs");
 });

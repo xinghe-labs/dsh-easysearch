@@ -40,6 +40,9 @@ export const DEFAULT_CONFIG = Object.freeze({
   proxyUrl: "",
   cacheTtlSec: 60,
   searxngBaseUrl: "",
+  enableBrowserFetch: false,
+  browserPath: "",
+  promptLang: "auto",
 });
 
 /** Unwrap either a plain config value or a Cordis Volatile getter. */
@@ -56,6 +59,7 @@ export function resolveConfig(raw = {}) {
   const timeoutSec = Number(readOption(raw.timeoutSec, DEFAULT_CONFIG.timeoutSec));
   const maxFetchChars = Number(readOption(raw.maxFetchChars, DEFAULT_CONFIG.maxFetchChars));
   const cacheTtlSec = Number(readOption(raw.cacheTtlSec, DEFAULT_CONFIG.cacheTtlSec));
+  const promptLang = String(readOption(raw.promptLang, DEFAULT_CONFIG.promptLang) || "auto").trim().toLowerCase();
   return {
     defaultLang: defaultLang === "zh" || defaultLang === "en" ? defaultLang : "auto",
     fast: Boolean(readOption(raw.fast, DEFAULT_CONFIG.fast)),
@@ -74,6 +78,9 @@ export function resolveConfig(raw = {}) {
     proxyUrl: String(readOption(raw.proxyUrl, DEFAULT_CONFIG.proxyUrl) || "").trim(),
     cacheTtlSec: Number.isFinite(cacheTtlSec) ? Math.min(Math.max(Math.trunc(cacheTtlSec), 0), 300) : DEFAULT_CONFIG.cacheTtlSec,
     searxngBaseUrl: String(readOption(raw.searxngBaseUrl, DEFAULT_CONFIG.searxngBaseUrl) || "").trim(),
+    enableBrowserFetch: Boolean(readOption(raw.enableBrowserFetch, DEFAULT_CONFIG.enableBrowserFetch)),
+    browserPath: String(readOption(raw.browserPath, DEFAULT_CONFIG.browserPath) || "").trim(),
+    promptLang: promptLang === "zh" || promptLang === "en" ? promptLang : "auto",
   };
 }
 

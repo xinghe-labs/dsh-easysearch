@@ -27,6 +27,8 @@ import {
   unwrapUntrustedFence,
 } from "./runner.js";
 import { DOMAIN_CATEGORIES, clearCooldowns, listEngineCatalog } from "./catalog.js";
+import { BROWSER_FALLBACK_SKIP_CODES, NEAR_EMPTY_BODY_CHARS } from "./providers.js";
+import { detectBrowserBinary, fetchWithLocalBrowser } from "./browser-fetch.js";
 import { stripLoneSurrogates, truncateCodePoints } from "./safe-text.js";
 
 export const BRIDGE_PREFIX = "/api/dsh-easysearch";
@@ -137,6 +139,23 @@ function readActiveWebProviders(web) {
   };
 }
 
+/** Never let a missing browser or a detection failure break `/status`. */
+function safeDetectBrowser(browserPath) {
+  try {
+    const status = detectBrowserBinary(browserPath);
+    if (status && typeof status === "object") return status;
+    return { found: false, path: "", source: "none", explicitMissing: false, reason: "browser detection returned no status" };
+  } catch (err) {
+    return {
+      found: false,
+      path: "",
+      source: "none",
+      explicitMissing: false,
+      reason: redactSensitiveText(err?.message || "browser detection failed"),
+    };
+  }
+}
+
 /**
  * Compare two basic SemVer strings (`a > b` -> 1, `a < b` -> -1, equal -> 0).
  */
@@ -155,7 +174,7 @@ export function compareSemver(a, b) {
  * Create the exact-route definitions registered on `ctx.webServer`.
  */
 export function createBridgeRoutes({
-  version = "0.1.5",
+  version = "0.1.6",
   rawConfig = {},
   web = null,
   getSettings = () => null,
@@ -218,12 +237,14 @@ export function createBridgeRoutes({
       handler: guard(async () => {
         const credentials = await getCredentialStatus(getCredentials());
         const providers = readActiveWebProviders(web);
+        const cfg = resolveConfig(rawConfig);
         const activitySnap = activity ? activity.snapshot() : { inFlight: [], history: [], stats: { total: 0, active: 0 } };
         return {
           ok: true,
           version,
           providers,
-          config: resolveConfig(rawConfig),
+          config: cfg,
+          browserStatus: safeDetectBrowser(cfg.browserPath),
           credentials,
           activityStats: activitySnap.stats,
           cacheStats: cache ? cache.stats() : null,
@@ -371,7 +392,9 @@ export function createBridgeRoutes({
       kind: "exact",
       path: `${BRIDGE_PREFIX}/activity`,
       handler: guard(async (body) => {
-        const snap = activity ? activity.snapshot(body?.sessionId) : { inFlight: [], history: [], stats: {} };
+        const snap = activity
+          ? activity.snapshot(body?.sessionId)
+          : { inFlight: [], history: [], stats: {}, engineStats: [], sessions: [] };
         return { ok: true, ...snap };
       }),
     },
@@ -436,12 +459,73 @@ export function createBridgeRoutes({
           ? Math.min(Math.max(Math.trunc(requestedMaxChars), 500), 100000)
           : cfg.maxFetchChars;
         const fetchTimeoutSec = Math.max(cfg.timeoutSec, 15);
+        const browserDirect = body?.useBrowser === true;
+        const browserFallback = !browserDirect && cfg.enableBrowserFetch === true;
         const args = [url, "--json", "--max-chars", String(maxChars), "--timeout", String(fetchTimeoutSec)];
         if (direct) args.push("--direct");
 
         const extraEnv = await resolveCredentialEnv(getCredentials());
         const started = Date.now();
         const runId = activity ? activity.begin({ kind: "fetch", target: url }) : null;
+
+        /** Run the local-browser path and shape it exactly like a primary fetch result. */
+        const runBrowser = async () => {
+          const bRes = await fetchWithLocalBrowser(url, {
+            browserPath: cfg.browserPath,
+            maxChars,
+            timeoutSec: fetchTimeoutSec,
+            direct,
+            proxyUrl: cfg.proxyUrl,
+          });
+          if (!bRes?.ok) {
+            const err = new Error(bRes?.error || "Local browser fetch failed");
+            err.code = bRes?.code || "WEB_FETCH_FAILED";
+            throw err;
+          }
+          const content = String(bRes.content ?? "");
+          if (!content.trim()) {
+            const err = new Error("Local browser returned an empty body");
+            err.code = "WEB_FETCH_FAILED";
+            throw err;
+          }
+          const resultUrl = bRes.url || url;
+          if (researchStore && typeof researchStore.upsert === "function") {
+            try {
+              researchStore.upsert({ url: resultUrl, title: resultUrl, content, kind: "fetch", via: "local-browser" });
+            } catch {
+              // Research cache is advisory only; a storage failure must not fail the fetch.
+            }
+          }
+          if (activity && runId) {
+            activity.finish(runId, {
+              resultCount: 1,
+              via: "local-browser",
+              sources: [{ url: resultUrl, title: resultUrl }],
+            });
+          }
+          const plainBrowserText = stripLoneSurrogates(content);
+          return {
+            ok: true,
+            url: resultUrl,
+            statusCode: bRes.statusCode || 200,
+            via: "local-browser",
+            browserPath: bRes.browserPath || cfg.browserPath,
+            chars: Array.from(plainBrowserText).length,
+            truncated: Boolean(bRes.truncated),
+            durationMs: Date.now() - started,
+            preview: truncateCodePoints(plainBrowserText, 1200),
+          };
+        };
+
+        if (browserDirect) {
+          try {
+            return await runBrowser();
+          } catch (err) {
+            if (activity && runId) activity.fail(runId, err);
+            throw err;
+          }
+        }
+
         try {
           const { code, stdout, stderr } = await runScript("fetch.mjs", args, {
             timeoutMs: Math.max((fetchTimeoutSec * 3 + 15) * 1000, 60_000),
@@ -457,6 +541,15 @@ export function createBridgeRoutes({
           const durationMs = Date.now() - started;
           const via = payload?.via || "direct";
           const plainText = stripLoneSurrogates(unwrapUntrustedFence(payload?.content || ""));
+
+          // A near-empty primary body means the fallback chain returned a shell page.
+          if (browserFallback && plainText.trim().length < NEAR_EMPTY_BODY_CHARS) {
+            try {
+              return await runBrowser();
+            } catch {
+              // Keep the primary result when the browser retry also fails.
+            }
+          }
 
           if (researchStore && typeof researchStore.upsert === "function") {
             try {
@@ -490,6 +583,13 @@ export function createBridgeRoutes({
             preview: truncateCodePoints(plainText, 1200),
           };
         } catch (err) {
+          if (browserFallback && !BROWSER_FALLBACK_SKIP_CODES.has(String(err?.code || ""))) {
+            try {
+              return await runBrowser();
+            } catch {
+              // Keep reporting the primary failure when the browser retry also fails.
+            }
+          }
           if (activity && runId) activity.fail(runId, err);
           throw err;
         }

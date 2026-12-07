@@ -27,6 +27,7 @@
 
       const PLUGIN_KEYS = Object.freeze([
         "defaultLang",
+        "promptLang",
         "fast",
         "direct",
         "maxPerDomain",
@@ -43,12 +44,15 @@
         "proxyUrl",
         "engines",
         "searxngBaseUrl",
+        "enableBrowserFetch",
+        "browserPath",
       ]);
 
       const WEB_KEYS = Object.freeze(["searchProvider", "fetchProvider"]);
 
       const PLUGIN_DEFAULTS = Object.freeze({
         defaultLang: "auto",
+        promptLang: "auto",
         fast: false,
         direct: false,
         maxPerDomain: 3,
@@ -65,6 +69,8 @@
         proxyUrl: "",
         engines: "",
         searxngBaseUrl: "",
+        enableBrowserFetch: false,
+        browserPath: "",
       });
 
       const WEB_DEFAULTS = Object.freeze({
@@ -138,6 +144,8 @@
         langAuto: "Auto",
         langZh: "Chinese",
         langEn: "English",
+        promptLang: "Prompt language",
+        promptLangHint: "Language of the injected plugin guide. Auto follows the default language.",
         fast: "Fast mode",
         fastHint: "Uses a smaller engine pool and a shorter timeout for quick lookups.",
         direct: "Direct connections",
@@ -182,6 +190,14 @@
         excludeSitesCnNoise: "CN Noise",
         proxyUrl: "HTTP(S) proxy",
         proxyUrlHint: "Optional proxy for search and fetch requests. Leave blank to use the environment.",
+        enableBrowserFetch: "Local browser fallback",
+        enableBrowserFetchHint: "Falls back to a local headless Chrome/Edge when the primary fetch returns an empty shell.",
+        browserPath: "Browser executable",
+        browserPathHint: "Optional explicit path to a Chromium-based browser. Leave blank to auto-detect.",
+        browserDetected: "Detected",
+        browserNotFound: "Not found",
+        browserMissing: "Configured path not found",
+        browserChecking: "Checking…",
         overridden: "Overridden",
         reset: "Reset",
         save: "Save",
@@ -206,6 +222,8 @@
         errCacheTtl: "Enter an integer from 0 to 300.",
         errExcludeSites: "Enter a comma-separated list of domains, or leave it blank.",
         errProxyUrl: "Enter a valid http:// or https:// proxy URL, or leave it blank.",
+        errPromptLang: "Choose Auto, Chinese, or English.",
+        errBrowserPath: "Enter a valid executable path, or leave it blank.",
         errEngines: "Enter a comma-separated string, or leave it blank.",
         errSearxng: "Enter a valid http:// or https:// URL without credentials, or leave it blank.",
         errProvider: "Choose a provider or enter a custom provider id.",
@@ -280,6 +298,12 @@
         activityStatsTotal: "Total",
         activityStatsCacheHits: "Cache hits",
         activityStatsAvg: "Avg",
+        activitySessionLabel: "Session",
+        activitySessionAll: "All sessions",
+        engineStatsTitle: "Engine performance",
+        engineStatsRate: "success",
+        engineStatsAvg: "avg",
+        engineStatsCalls: "calls",
         cacheHit: "Cache hit",
         enginesTitle: "Engine matrix",
         engineMatrixHint: "Live readiness, cooldowns, and capability flags for every easy-websearch engine.",
@@ -310,6 +334,7 @@
         enginesClearFailed: "Could not clear the cooldown.",
         fetchTitle: "Live fetch test",
         fetchHint: "Fetch a real page through the configured provider and preview the Markdown output.",
+        fetchUseBrowser: "Use local browser",
         fetchUrlPlaceholder: "https://example.com",
         fetchRun: "Test fetch",
         fetchRunning: "Fetching…",
@@ -380,6 +405,8 @@
         langAuto: "自动",
         langZh: "中文",
         langEn: "英文",
+        promptLang: "提示词语言",
+        promptLangHint: "注入的插件指南所用语言；自动模式跟随默认语言。",
         fast: "极速模式",
         fastHint: "缩小引擎池并缩短超时，适合快速查证。",
         direct: "直连网络",
@@ -424,6 +451,14 @@
         excludeSitesCnNoise: "中文噪音",
         proxyUrl: "HTTP(S) 代理",
         proxyUrlHint: "可选，供搜索与抓取请求使用的代理；留空则沿用环境变量。",
+        enableBrowserFetch: "本地浏览器兜底",
+        enableBrowserFetchHint: "主抓取链路返回空白页面时，回退到本地无头 Chrome/Edge 渲染。",
+        browserPath: "浏览器可执行文件",
+        browserPathHint: "可选，指定 Chromium 系浏览器的完整路径；留空则自动探测。",
+        browserDetected: "已探测",
+        browserNotFound: "未找到",
+        browserMissing: "配置的路径不存在",
+        browserChecking: "检测中…",
         overridden: "已覆盖",
         reset: "重置",
         save: "保存",
@@ -448,6 +483,8 @@
         errCacheTtl: "请输入 0–300 的整数。",
         errExcludeSites: "请输入逗号分隔的域名列表，或留空。",
         errProxyUrl: "请输入有效的 http:// 或 https:// 代理地址，或留空。",
+        errPromptLang: "请选择自动、中文或英文。",
+        errBrowserPath: "请输入有效的可执行文件路径，或留空。",
         errEngines: "请输入逗号分隔的字符串，或留空。",
         errSearxng: "请输入不含凭据的 http:// 或 https:// 地址，或留空。",
         errProvider: "请选择提供方，或输入自定义提供方 ID。",
@@ -522,6 +559,12 @@
         activityStatsTotal: "总请求",
         activityStatsCacheHits: "缓存命中",
         activityStatsAvg: "平均耗时",
+        activitySessionLabel: "会话",
+        activitySessionAll: "全部会话",
+        engineStatsTitle: "引擎性能",
+        engineStatsRate: "成功率",
+        engineStatsAvg: "平均",
+        engineStatsCalls: "调用",
         cacheHit: "命中缓存",
         enginesTitle: "引擎矩阵",
         engineMatrixHint: "实时查看每个 easy-websearch 引擎的就绪状态、冷却与能力标记。",
@@ -552,6 +595,7 @@
         enginesClearFailed: "清除冷却失败。",
         fetchTitle: "实时抓取实测",
         fetchHint: "通过当前抓取提供方抓取真实页面，并预览 Markdown 输出。",
+        fetchUseBrowser: "启用无头浏览器渲染",
         fetchUrlPlaceholder: "https://example.com",
         fetchRun: "测试抓取",
         fetchRunning: "抓取中…",
@@ -588,6 +632,7 @@
 
       const ERROR_LABEL = {
         defaultLang: "errDefaultLang",
+        promptLang: "errPromptLang",
         fast: "errBoolean",
         direct: "errBoolean",
         enableDeepResearch: "errBoolean",
@@ -604,12 +649,16 @@
         proxyUrl: "errProxyUrl",
         engines: "errEngines",
         searxngBaseUrl: "errSearxng",
+        enableBrowserFetch: "errBoolean",
+        browserPath: "errBrowserPath",
         searchProvider: "errProvider",
         fetchProvider: "errProvider",
       };
 
       const CSS = `
 .dsh-es-root, .dsh-es-activity-root, .dsh-es-workspace {
+  /* Follow DSH's own theme switch instead of guessing from prefers-color-scheme. */
+  color-scheme: inherit;
   --dsh-es-bg: var(--dsw-alias-bg-layer-1, #ffffff);
   --dsh-es-bg-2: var(--dsw-alias-bg-layer-2, #f7f7f8);
   --dsh-es-card: var(--dsw-alias-bg-layer-2, #f7f7f8);
@@ -617,6 +666,8 @@
   --dsh-es-text: var(--dsw-alias-label-primary, #111827);
   --dsh-es-muted: var(--dsw-alias-label-secondary, #4b5563);
   --dsh-es-faint: var(--dsw-alias-label-tertiary, #6b7280);
+  --dsh-es-on-primary: var(--dsw-alias-label-primary-foreground, #ffffff);
+  --dsh-es-thumb: var(--dsw-alias-switch-thumb, #ffffff);
   --dsh-es-brand: var(--dsw-alias-brand-primary, #2563eb);
   --dsh-es-primary: var(--dsw-alias-button-primary-fill, #2563eb);
   --dsh-es-primary-hover: var(--dsw-alias-button-primary-hover, #1d4ed8);
@@ -661,7 +712,7 @@
   margin: 0 0 14px; padding: 18px;
   border: 1px solid var(--dsh-es-border); border-radius: 13px;
   background: var(--dsh-es-card);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary, #111827) 5%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsh-es-text) 5%, transparent);
 }
 .dsh-es-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .dsh-es-card-title { margin: 0; font-size: 15px; line-height: 1.3; font-weight: 650; }
@@ -693,10 +744,13 @@
 .dsh-es-input, .dsh-es-select {
   width: 100%; min-width: 180px; height: 34px; padding: 0 10px;
   border: 1px solid var(--dsh-es-border); border-radius: 8px;
-  background: var(--dsh-es-bg); color: var(--dsh-es-text);
+  border-color: var(--dsh-es-border); background-color: var(--dsh-es-bg);
+  color: var(--dsh-es-text); color-scheme: inherit;
   font: inherit; font-size: 13px;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
+.dsh-es-input::placeholder { color: var(--dsh-es-faint); opacity: 1; }
+.dsh-es-select option { background-color: var(--dsh-es-bg); color: var(--dsh-es-text); }
 .dsh-es-input:hover, .dsh-es-select:hover { border-color: color-mix(in srgb, var(--dsh-es-brand) 35%, var(--dsh-es-border)); }
 .dsh-es-input:focus, .dsh-es-select:focus {
   outline: none; border-color: var(--dsh-es-brand);
@@ -716,11 +770,11 @@
 .dsh-es-switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .dsh-es-switch-thumb {
   position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
-  border-radius: 50%; background: var(--dsw-alias-switch-thumb, #ffffff);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary, #111827) 22%, transparent);
+  border-radius: 50%; background-color: var(--dsh-es-thumb);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsh-es-text) 22%, transparent);
   transition: transform 150ms ease;
 }
-.dsh-es-switch[aria-checked="true"] .dsh-es-switch-thumb { transform: translateX(18px); }
+.dsh-es-switch[aria-checked="true"] .dsh-es-switch-thumb { transform: translateX(18px); background-color: var(--dsh-es-on-primary); }
 .dsh-es-segmented {
   display: inline-flex; padding: 3px; gap: 2px;
   border: 1px solid var(--dsh-es-border); border-radius: 9px;
@@ -733,7 +787,7 @@
   transition: background 140ms ease, color 140ms ease;
 }
 .dsh-es-segment:hover { color: var(--dsh-es-text); }
-.dsh-es-segment[aria-checked="true"] { background: var(--dsh-es-primary); color: var(--dsw-alias-label-primary-foreground, #ffffff); }
+.dsh-es-segment[aria-checked="true"] { background-color: var(--dsh-es-primary); color: var(--dsh-es-on-primary); }
 .dsh-es-segment:focus-visible { outline: 2px solid var(--dsh-es-brand); outline-offset: 1px; }
 .dsh-es-segment:disabled { opacity: 0.5; cursor: not-allowed; }
 .dsh-es-provider-summary {
@@ -757,7 +811,7 @@
 .dsh-es-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .dsh-es-chip {
   appearance: none; border: 1px solid var(--dsh-es-border); border-radius: 999px;
-  padding: 3px 9px; background: var(--dsh-es-bg); color: var(--dsh-es-muted);
+  padding: 3px 9px; background-color: var(--dsh-es-bg); color: var(--dsh-es-muted);
   font: inherit; font-size: 11.5px; font-weight: 550; cursor: pointer;
   transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
@@ -772,7 +826,7 @@
 }
 .dsh-es-btn:focus-visible { outline: 2px solid var(--dsh-es-brand); outline-offset: 2px; }
 .dsh-es-btn:disabled { opacity: 0.48; cursor: not-allowed; }
-.dsh-es-btn--primary { background: var(--dsh-es-primary); color: var(--dsw-alias-label-primary-foreground, #ffffff); }
+.dsh-es-btn--primary { background-color: var(--dsh-es-primary); color: var(--dsh-es-on-primary); }
 .dsh-es-btn--primary:hover:not(:disabled) { background: var(--dsh-es-primary-hover); }
 .dsh-es-btn--secondary { background: var(--dsh-es-bg); color: var(--dsh-es-text); border-color: var(--dsh-es-border); }
 .dsh-es-btn--secondary:hover:not(:disabled) { border-color: var(--dsh-es-brand); color: var(--dsh-es-brand); }
@@ -820,12 +874,17 @@
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
   font-size: 11px; font-weight: 600; white-space: nowrap;
   border: 1px solid var(--dsh-es-border); color: var(--dsh-es-faint);
+  background-color: var(--dsh-es-bg);
 }
+.dsh-es-browser-status { justify-self: start; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .dsh-es-pill--ok { color: var(--dsh-es-success); border-color: color-mix(in srgb, var(--dsh-es-success) 32%, transparent); background: color-mix(in srgb, var(--dsh-es-success) 10%, transparent); }
 .dsh-es-pill--warn { color: var(--dsh-es-business); border-color: color-mix(in srgb, var(--dsh-es-business) 32%, transparent); background: color-mix(in srgb, var(--dsh-es-business) 10%, transparent); }
 .dsh-es-pill--err { color: var(--dsh-es-error); border-color: color-mix(in srgb, var(--dsh-es-error) 32%, transparent); background: color-mix(in srgb, var(--dsh-es-error) 10%, transparent); }
 .dsh-es-diag-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .dsh-es-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dsh-es-muted); cursor: pointer; }
+.dsh-es-check input { accent-color: var(--dsh-es-brand); color-scheme: inherit; }
+.dsh-es-check input:focus-visible { outline: 2px solid var(--dsh-es-brand); outline-offset: 2px; }
+.dsh-es-check--compact { font-size: 12px; }
 .dsh-es-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-es-metric {
   padding: 5px 10px; border-radius: 8px; border: 1px solid var(--dsh-es-border);
@@ -843,6 +902,8 @@
 }
 .dsh-es-engine-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-es-test-form { display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 8px; align-items: center; }
+.dsh-es-fetch-form { grid-template-columns: minmax(0, 1fr) auto auto; }
+.dsh-es-fetch-form .dsh-es-input { min-width: 0; }
 .dsh-es-test-box {
   display: grid; gap: 8px; padding: 10px 12px;
   border: 1px solid var(--dsh-es-border); border-radius: 10px; background: var(--dsh-es-bg);
@@ -873,9 +934,29 @@
   background: color-mix(in srgb, var(--dsh-es-brand) 10%, transparent);
 }
 .dsh-es-activity-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.dsh-es-session-filter { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dsh-es-muted); }
+.dsh-es-session-filter-label { flex: 0 0 auto; margin: 0; }
+.dsh-es-select--compact { min-width: 0; max-width: 320px; height: 30px; font-size: 12px; }
+.dsh-es-leaderboard {
+  display: grid; gap: 5px; padding: 10px;
+  color: var(--dsh-es-text); background: var(--dsh-es-bg);
+  border: 1px solid var(--dsh-es-border); border-radius: 10px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.dsh-es-leaderboard-title { color: var(--dsh-es-muted); font-size: 11.5px; font-weight: 650; margin-bottom: 3px; }
+.dsh-es-leader {
+  display: grid; grid-template-columns: minmax(0, 1fr) 42px minmax(20px, 72px) 64px 64px;
+  align-items: center; gap: 8px;
+}
+.dsh-es-leader-engine { color: var(--dsh-es-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-es-leader-rate { color: var(--dsh-es-success); text-align: right; }
+.dsh-es-leader-track { display: block; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--dsh-es-text) 10%, transparent); overflow: hidden; }
+.dsh-es-leader-fill { display: block; height: 100%; border-radius: inherit; background: var(--dsh-es-success); }
+.dsh-es-leader-avg, .dsh-es-leader-calls { color: var(--dsh-es-faint); text-align: right; white-space: nowrap; }
 .dsh-es-statsbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-es-activity-root {
-  display: grid; gap: 12px; padding: 12px; color: var(--dsw-alias-label-primary, #111827);
+  display: grid; gap: 12px; padding: 12px;
+  color: var(--dsh-es-text); background-color: transparent;
   font: inherit; font-size: 13px;
 }
 .dsh-es-activity-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -883,10 +964,10 @@
 .dsh-es-activity-list { display: grid; gap: 8px; }
 .dsh-es-activity-item {
   display: grid; gap: 5px; padding: 9px 10px;
-  border: 1px solid var(--dsw-alias-border-l2, #e4e6eb); border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-2, #f7f7f8);
+  border: 1px solid var(--dsh-es-border); border-color: var(--dsh-es-border);
+  border-radius: 10px; background-color: var(--dsh-es-card); color: var(--dsh-es-text);
 }
-.dsh-es-activity-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #6b7280); }
+.dsh-es-activity-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dsh-es-faint); }
 .dsh-es-activity-target { font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
 .dsh-es-workspace {
   width: 100%; max-width: 1120px; margin: 0 auto; padding: 16px;
@@ -900,8 +981,8 @@
   padding-bottom: 10px; border-bottom: 1px solid var(--dsh-es-border);
 }
 .dsh-es-tab {
-  appearance: none; border: 1px solid transparent; border-radius: 8px;
-  padding: 7px 12px; background: transparent; color: var(--dsh-es-muted);
+  appearance: none; border: 1px solid var(--dsh-es-border); border-radius: 8px;
+  padding: 7px 12px; background-color: var(--dsh-es-bg); color: var(--dsh-es-muted);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
@@ -920,7 +1001,9 @@
 }
 .dsh-es-engine-card {
   display: grid; gap: 6px; padding: 8px;
-  border: 1px solid var(--dsh-es-border); border-radius: 9px; background: var(--dsh-es-bg);
+  border: 1px solid var(--dsh-es-border); border-color: var(--dsh-es-border);
+  background-color: var(--dsh-es-bg); color: var(--dsh-es-text);
+  border-radius: 9px;
   transition: border-color 140ms ease, background 140ms ease;
 }
 .dsh-es-engine-card:hover { border-color: color-mix(in srgb, var(--dsh-es-brand) 35%, var(--dsh-es-border)); }
@@ -940,10 +1023,12 @@
 .dsh-es-chip--tiny { padding: 1px 7px; font-size: 11px; }
 .dsh-es-subhead { margin: 0; font-size: 13px; font-weight: 650; }
 .dsh-es-section-divider { border: 0; border-top: 1px dashed var(--dsh-es-border); margin: 2px 0; }
-.dsh-es-fetch-preview {
+.dsh-es-fetch-preview, .dsh-es-pre {
   margin: 0; max-height: 320px; overflow: auto; padding: 10px;
-  border: 1px solid var(--dsh-es-border); border-radius: 8px; background: var(--dsh-es-bg);
-  color: var(--dsh-es-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--dsh-es-border); border-color: var(--dsh-es-border);
+  border-radius: 8px; background-color: var(--dsh-es-bg); color: var(--dsh-es-text);
+  color-scheme: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .dsh-es-cache-search { display: flex; align-items: center; gap: 8px; }
@@ -953,6 +1038,8 @@
 @media (max-width: 600px) {
   .dsh-es-cred-row { grid-template-columns: 1fr; }
   .dsh-es-test-form { grid-template-columns: 1fr; }
+  .dsh-es-leader { grid-template-columns: minmax(0, 1fr) 38px 60px 64px; gap: 6px; }
+  .dsh-es-leader-track { display: none; }
 }
 `;
 
@@ -1019,14 +1106,15 @@
         }
         if (key === "fast" || key === "direct" || key === "enableDeepResearch" || key === "enableAdvancedSearch"
           || key === "enableDomainSearch" || key === "enableCacheSearch"
-          || key === "showSidebarEntry" || key === "enableSlashCommands") {
+          || key === "showSidebarEntry" || key === "enableSlashCommands"
+          || key === "enableBrowserFetch") {
           if (typeof value === "boolean") return value;
           if (value === "true") return true;
           if (value === "false") return false;
           return value;
         }
-        if (key === "defaultLang" || key === "engines" || key === "searxngBaseUrl"
-          || key === "excludeSites" || key === "proxyUrl"
+        if (key === "defaultLang" || key === "promptLang" || key === "engines" || key === "searxngBaseUrl"
+          || key === "excludeSites" || key === "proxyUrl" || key === "browserPath"
           || key === "searchProvider" || key === "fetchProvider") {
           return String(value ?? "").trim();
         }
@@ -1058,8 +1146,13 @@
         if (lang !== "auto" && lang !== "zh" && lang !== "en") {
           errors.defaultLang = "defaultLang must be auto, zh, or en.";
         }
+        const promptLang = typeof draft.promptLang === "string" ? draft.promptLang.trim() : draft.promptLang;
+        if (promptLang !== "auto" && promptLang !== "zh" && promptLang !== "en") {
+          errors.promptLang = "promptLang must be auto, zh, or en.";
+        }
         for (const key of ["fast", "direct", "enableDeepResearch", "enableAdvancedSearch",
-          "enableDomainSearch", "enableCacheSearch", "showSidebarEntry", "enableSlashCommands"]) {
+          "enableDomainSearch", "enableCacheSearch", "showSidebarEntry", "enableSlashCommands",
+          "enableBrowserFetch"]) {
           if (typeof draft[key] !== "boolean") {
             errors[key] = `${key} must be a boolean.`;
           }
@@ -1114,6 +1207,9 @@
               errors.proxyUrl = "proxyUrl must be an http(s) URL.";
             }
           }
+        }
+        if (typeof draft.browserPath !== "string") {
+          errors.browserPath = "browserPath must be a string.";
         }
         for (const key of WEB_KEYS) {
           if (typeof draft[key] !== "string" || draft[key].trim() === "") {
@@ -1675,6 +1771,66 @@
         );
       }
 
+      /**
+       * Live `/status` pill for the local-browser fallback: green when a binary is
+       * detected, red when the configured path is missing, muted otherwise.
+       */
+      function BrowserStatusPill(props) {
+        const t = tOf(props);
+        const state = useState({ loaded: false, found: false, explicitMissing: false, path: "" });
+        const info = state[0] || { loaded: false, found: false, explicitMissing: false, path: "" };
+        const setInfo = typeof state[1] === "function" ? state[1] : noop;
+        const watched = String(props.browserPath || "");
+
+        useEffect(() => {
+          let cancelled = false;
+          const timer = setTimeout(() => {
+            bridgePost("status", {}).then((res) => {
+              if (cancelled) return;
+              const browser = res && res.ok && isObject(res.browserStatus) ? res.browserStatus : {};
+              setInfo({
+                loaded: true,
+                found: browser.found === true,
+                explicitMissing: browser.explicitMissing === true,
+                path: typeof browser.path === "string" ? browser.path : "",
+              });
+            });
+          }, 350);
+          return () => {
+            cancelled = true;
+            clearTimeout(timer);
+          };
+        }, [watched]);
+
+        if (!info.loaded) {
+          return h(
+            "span",
+            { className: "dsh-es-pill dsh-es-browser-status", role: "status" },
+            t("browserChecking"),
+          );
+        }
+        const fileName = String(info.path || "").split(/[\\/]/).filter(Boolean).pop() || "";
+        if (info.explicitMissing) {
+          return h(
+            "span",
+            { className: "dsh-es-pill dsh-es-pill--err dsh-es-browser-status", role: "status" },
+            t("browserMissing"),
+          );
+        }
+        if (info.found) {
+          return h(
+            "span",
+            { className: "dsh-es-pill dsh-es-pill--ok dsh-es-browser-status", role: "status" },
+            fileName ? `${t("browserDetected")}: ${fileName}` : t("browserDetected"),
+          );
+        }
+        return h(
+          "span",
+          { className: "dsh-es-pill dsh-es-browser-status", role: "status" },
+          t("browserNotFound"),
+        );
+      }
+
       function FeedbackBanner(props) {
         if (!props.kind || props.kind === "idle") return null;
         const role = props.kind === "error" || props.kind === "invalid" ? "alert" : "status";
@@ -1690,7 +1846,7 @@
         );
       }
 
-      const FALLBACK_VERSION = "v0.1.5";
+      const FALLBACK_VERSION = "v0.1.6";
 
       function versionLabel(value) {
         const text = String(value ?? "").trim();
@@ -2289,6 +2445,7 @@
         const testState = useState({ running: false, result: null, error: "" });
         const fetchUrlState = useState("https://example.com");
         const fetchState = useState({ running: false, result: null, error: "" });
+        const fetchBrowserState = useState(false);
         const cacheState = useState({ loaded: false, running: false, summary: { count: 0, sizeKb: 0 }, pages: [], error: "" });
         const cacheQueryState = useState("");
         const cacheFirstQueryState = useState(true);
@@ -2308,6 +2465,8 @@
         const setFetchUrl = typeof fetchUrlState[1] === "function" ? fetchUrlState[1] : noop;
         const fetchRes = fetchState[0] || { running: false, result: null, error: "" };
         const setFetchRes = typeof fetchState[1] === "function" ? fetchState[1] : noop;
+        const useBrowser = Boolean(fetchBrowserState[0]);
+        const setUseBrowser = typeof fetchBrowserState[1] === "function" ? fetchBrowserState[1] : noop;
         const researchCache = cacheState[0] || { loaded: false, running: false, summary: { count: 0, sizeKb: 0 }, pages: [], error: "" };
         const setResearchCache = typeof cacheState[1] === "function" ? cacheState[1] : noop;
         const cacheQuery = String(cacheQueryState[0] || "");
@@ -2414,7 +2573,7 @@
           const url = String(fetchUrl || "").trim();
           if (fetchRes.running || !url) return;
           setFetchRes({ running: true, result: null, error: "" });
-          const res = await bridgePost("test-fetch", { url });
+          const res = await bridgePost("test-fetch", useBrowser ? { url, useBrowser: true } : { url });
           if (res && res.ok !== false && res.status !== 0) {
             setFetchRes({ running: false, result: res, error: "" });
           } else {
@@ -2464,6 +2623,17 @@
               onChange: (ev) => setFetchUrl(ev.target.value),
             }),
             h(
+              "label",
+              { className: "dsh-es-check dsh-es-check--compact" },
+              h("input", {
+                type: "checkbox",
+                checked: useBrowser,
+                disabled: fetchRes.running,
+                onChange: (ev) => setUseBrowser(Boolean(ev.target.checked)),
+              }),
+              h("span", null, t("fetchUseBrowser")),
+            ),
+            h(
               "button",
               {
                 type: "button",
@@ -2488,7 +2658,7 @@
                 fetchMs !== null ? h("span", null, `${t("fetchDuration")} ${fetchMs}ms`) : null,
               ),
               fetchPreviewText
-                ? h("pre", { className: "dsh-es-fetch-preview", "aria-label": t("fetchPreview") }, fetchPreviewText)
+                ? h("pre", { className: "dsh-es-fetch-preview dsh-es-pre", "aria-label": t("fetchPreview") }, fetchPreviewText)
                 : h("p", { className: "dsh-es-hint" }, t("fetchNoPreview")),
               fetchPreviewTruncated
                 ? h("p", { className: "dsh-es-hint" }, t("fetchPreviewTruncated"))
@@ -2789,21 +2959,48 @@
 
       function EasySearchActivityPanel(props) {
         const t = tOf(props);
-        const dataState = useState({ loaded: false, inFlight: [], history: [], stats: null, error: "" });
+        const dataState = useState({
+          loaded: false,
+          inFlight: [],
+          history: [],
+          stats: null,
+          engineStats: [],
+          sessions: [],
+          error: "",
+        });
         const filterState = useState("all");
-        const data = dataState[0] || { loaded: false, inFlight: [], history: [], stats: null, error: "" };
+        const sessionState = useState("");
+        const requestState = useState({ seq: 0 });
+        const requestRef = requestState[0];
+        const data = dataState[0] || {
+          loaded: false,
+          inFlight: [],
+          history: [],
+          stats: null,
+          engineStats: [],
+          sessions: [],
+          error: "",
+        };
         const setData = typeof dataState[1] === "function" ? dataState[1] : noop;
         const filter = filterState[0] || "all";
         const setFilter = typeof filterState[1] === "function" ? filterState[1] : noop;
+        const sessionId = String(sessionState[0] || "");
+        const setSessionId = typeof sessionState[1] === "function" ? sessionState[1] : noop;
 
         const refresh = () => {
-          bridgePost("activity", {}).then((res) => {
+          const seq = ++requestRef.seq;
+          bridgePost("activity", sessionId ? { sessionId } : {}).then((res) => {
+            if (seq !== requestRef.seq) return;
             if (res && res.ok) {
               setData({
                 loaded: true,
                 inFlight: Array.isArray(res.inFlight) ? res.inFlight : [],
                 history: Array.isArray(res.history) ? res.history : [],
                 stats: isObject(res.stats) ? res.stats : null,
+                engineStats: Array.isArray(res.engineStats) ? res.engineStats : [],
+                sessions: Array.isArray(res.sessions)
+                  ? res.sessions.map((id) => String(id || "").trim()).filter(Boolean)
+                  : [],
                 error: "",
               });
             } else {
@@ -2812,6 +3009,8 @@
                 inFlight: [],
                 history: [],
                 stats: null,
+                engineStats: [],
+                sessions: [],
                 error: (res && res.error) || "",
               });
             }
@@ -2819,14 +3018,50 @@
         };
 
         const clearHistory = () => {
-          bridgePost("activity-clear", {}).then(() => refresh());
+          bridgePost("activity-clear", sessionId ? { sessionId } : {}).then(() => refresh());
         };
 
+        // Visibility-aware polling: no background chatter while the tab is hidden,
+        // and an immediate refresh the moment the tab becomes visible again.
         useEffect(() => {
+          const doc = typeof document !== "undefined" ? document : null;
+          const hidden = () => Boolean(doc && doc.visibilityState === "hidden");
+          let timer = null;
+          const stop = () => {
+            if (timer !== null) {
+              clearInterval(timer);
+              timer = null;
+            }
+          };
+          const start = () => {
+            if (timer !== null) return;
+            timer = setInterval(() => {
+              if (!hidden()) refresh();
+            }, 2500);
+          };
+          const onVisibility = () => {
+            if (!doc) return;
+            if (doc.visibilityState === "visible") {
+              refresh();
+              start();
+            } else {
+              stop();
+            }
+          };
+
           refresh();
-          const timer = setInterval(refresh, 2500);
-          return () => clearInterval(timer);
-        }, []);
+          if (!hidden()) start();
+          if (doc && typeof doc.addEventListener === "function") {
+            doc.addEventListener("visibilitychange", onVisibility);
+          }
+          return () => {
+            requestRef.seq += 1;
+            stop();
+            if (doc && typeof doc.removeEventListener === "function") {
+              doc.removeEventListener("visibilitychange", onVisibility);
+            }
+          };
+        }, [sessionId]);
 
         const renderRun = (run) => {
           const badgeClass = run.status === "ok"
@@ -2890,6 +3125,13 @@
         const inFlightRows = data.inFlight.filter(matchesFilter);
         const historyRows = data.history.filter(matchesFilter);
         const stats = isObject(data.stats) ? data.stats : null;
+        const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+        const engineStats = Array.isArray(data.engineStats) ? data.engineStats : [];
+        const engineLeaders = engineStats
+          .slice()
+          .sort((left, right) => (Number(right.total) || 0) - (Number(left.total) || 0)
+            || (Number(right.successRate) || 0) - (Number(left.successRate) || 0))
+          .slice(0, 6);
 
         return h(
           "div",
@@ -2921,6 +3163,50 @@
               t(entry.labelKey),
             )),
           ),
+          sessions.length > 0
+            ? h(
+              "label",
+              { className: "dsh-es-session-filter" },
+              h("span", { className: "dsh-es-hint dsh-es-session-filter-label" }, t("activitySessionLabel")),
+              h(
+                "select",
+                {
+                  className: "dsh-es-select dsh-es-select--compact",
+                  value: sessionId,
+                  "aria-label": t("activitySessionLabel"),
+                  onChange: (ev) => setSessionId(ev.target.value),
+                },
+                h("option", { value: "" }, t("activitySessionAll")),
+                ...sessions.map((id) => h("option", { key: id, value: id }, id)),
+              ),
+            )
+            : null,
+          engineLeaders.length > 0
+            ? h(
+              "div",
+              { className: "dsh-es-leaderboard", "aria-label": t("engineStatsTitle") },
+              h("span", { className: "dsh-es-leaderboard-title" }, t("engineStatsTitle")),
+              ...engineLeaders.map((row) => {
+                const rate = Number(row.successRate);
+                const pct = Number.isFinite(rate) ? Math.round(Math.min(Math.max(rate, 0), 1) * 100) : 0;
+                const avg = Math.round(Number(row.avgDurationMs) || 0);
+                const calls = Math.max(0, Math.round(Number(row.total) || 0));
+                return h(
+                  "div",
+                  { key: row.engine, className: "dsh-es-leader" },
+                  h("span", { className: "dsh-es-leader-engine" }, String(row.engine || "")),
+                  h("span", { className: "dsh-es-leader-rate", title: t("engineStatsRate") }, `${pct}%`),
+                  h(
+                    "span",
+                    { className: "dsh-es-leader-track", "aria-hidden": "true" },
+                    h("span", { className: "dsh-es-leader-fill", style: { width: `${pct}%` } }),
+                  ),
+                  h("span", { className: "dsh-es-leader-avg", title: t("engineStatsAvg") }, `${avg}ms`),
+                  h("span", { className: "dsh-es-leader-calls" }, `${calls} ${t("engineStatsCalls")}`),
+                );
+              }),
+            )
+            : null,
           stats
             ? h(
               "div",
@@ -3350,6 +3636,7 @@
         ];
 
         const langId = fieldId(mode, "defaultLang");
+        const promptLangId = fieldId(mode, "promptLang");
         const prefsCard = h(
           SettingsCard,
           {
@@ -3378,6 +3665,33 @@
               labelId: langId + "-label",
               disabled: pluginDisabled,
               onChange: (value) => updateField("defaultLang", value),
+              options: [
+                { value: "auto", label: t("langAuto") },
+                { value: "zh", label: t("langZh") },
+                { value: "en", label: t("langEn") },
+              ],
+            }),
+          ),
+          h(
+            FieldRow,
+            {
+              key: "promptLang",
+              label: t("promptLang"),
+              hint: t("promptLangHint"),
+              labelId: promptLangId + "-label",
+              hintId: promptLangId + "-hint",
+              overridden: isOverridden(pluginSnap, "promptLang"),
+              overriddenLabel,
+              resetLabel,
+              onReset: () => resetField("promptLang"),
+              disabled: pluginDisabled,
+              error: errorFor("promptLang"),
+            },
+            h(Segmented, {
+              value: draft.promptLang,
+              labelId: promptLangId + "-label",
+              disabled: pluginDisabled,
+              onChange: (value) => updateField("promptLang", value),
               options: [
                 { value: "auto", label: t("langAuto") },
                 { value: "zh", label: t("langZh") },
@@ -3675,6 +3989,58 @@
               describedBy: fieldId(mode, "searxngBaseUrl") + "-hint",
               onChange: (value) => updateField("searxngBaseUrl", value),
             }),
+          ),
+          h(
+            FieldRow,
+            {
+              key: "enableBrowserFetch",
+              label: t("enableBrowserFetch"),
+              hint: t("enableBrowserFetchHint"),
+              labelId: fieldId(mode, "enableBrowserFetch") + "-label",
+              overridden: isOverridden(pluginSnap, "enableBrowserFetch"),
+              overriddenLabel,
+              resetLabel,
+              onReset: () => resetField("enableBrowserFetch"),
+              disabled: pluginDisabled,
+              error: errorFor("enableBrowserFetch"),
+            },
+            h(Switch, {
+              id: fieldId(mode, "enableBrowserFetch"),
+              labelId: fieldId(mode, "enableBrowserFetch") + "-label",
+              checked: Boolean(draft.enableBrowserFetch),
+              disabled: pluginDisabled,
+              onChange: (value) => updateField("enableBrowserFetch", value),
+            }),
+          ),
+          h(
+            FieldRow,
+            {
+              key: "browserPath",
+              htmlFor: fieldId(mode, "browserPath"),
+              label: t("browserPath"),
+              hint: t("browserPathHint"),
+              hintId: fieldId(mode, "browserPath") + "-hint",
+              overridden: isOverridden(pluginSnap, "browserPath"),
+              overriddenLabel,
+              resetLabel,
+              onReset: () => resetField("browserPath"),
+              disabled: pluginDisabled,
+              error: errorFor("browserPath"),
+            },
+            h(
+              "div",
+              { className: "dsh-es-stack" },
+              h(TextInput, {
+                id: fieldId(mode, "browserPath"),
+                value: draft.browserPath,
+                placeholder: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+                disabled: pluginDisabled,
+                invalid: Boolean(fieldErrors.browserPath),
+                describedBy: fieldId(mode, "browserPath") + "-hint",
+                onChange: (value) => updateField("browserPath", value),
+              }),
+              h(BrowserStatusPill, { browserPath: serverDraft.browserPath, t }),
+            ),
           ),
         );
 

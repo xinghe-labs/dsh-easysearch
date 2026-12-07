@@ -12,11 +12,28 @@
 - **可选 `domain_search` 工具**：一次调用直接路由到精选引擎族 —— `code`、`docs`、`academic`、`news`、`cn_dev`、`ai_ml`、`qa` —— 跳过通用排序；通过 `enableDomainSearch` 实时开关。
 - **持久化本地研究缓存 + `search_cache` 工具**：`web_fetch` / `deep_research`（以及实测抓取）读过的页面会落在 DSH 缓存目录，做 Unicode 清洗与 TTL 修剪；`search_cache` 零网络从该缓存应答，设置页也可搜索或清空。
 - **原生可视化设置与可观测性**：
-  - **Settings（设置）→ Easy WebSearch**、**Plugins（插件）→ Easy WebSearch** 与**独立主工作区面板**（左侧栏入口 + `/easy-search`）实时编辑全部 17 个选项并切换提供方，支持中英文文案、内联校验与逐字段重置。
+  - **Settings（设置）→ Easy WebSearch**、**Plugins（插件）→ Easy WebSearch** 与**独立主工作区面板**（左侧栏入口 + `/easy-search`）支持深浅色双主题，实时编辑全部 20 个选项并切换提供方，内置中英文文案、内联校验与逐字段重置。
   - **可视化引擎矩阵与冷却管理器**：74 个引擎按层级（`always` / `vertical` / `keyed` / `self-hosted` / `opt-in`）分组，展示实时就绪状态、凭据状态、`--since` 能力与逐引擎冷却标记，可一键**清除冷却**或**清除全部冷却**。
+  - **可选本机 Chrome/Edge 无头渲染兜底**：按需开启 `enableBrowserFetch` + 显式 `browserPath`，攻克重度 SPA 页面抓取，带 SSRF 防护与 `slimHtml` 正文提取。
   - 接入 **DSH 凭据中心**：安全保存/清除可选引擎 API Key（永不回传明文；优先级：凭据中心 → 环境变量）。
   - 内置 **Doctor 引擎体检、实时抓取实测、进程内 LRU 搜索缓存与 SemVer 版本更新检查**（明确区分指定引擎直连命中与回退成功；抓取实测展示真实 Markdown 预览与 `via` / HTTP 状态 / 字符数 / 耗时）。
-  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）与 **右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），支持 `全部` / `搜索` / `抓取` / `调研` 筛选、缓存命中标记，以及总次数/缓存命中/平均耗时统计。
+  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）、双语动态 `systemPrompt`（`promptLang`）与 **右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），支持会话筛选、不可见暂停轮询、引擎成功率/平均耗时排行榜与缓存命中标记。
+
+---
+
+## 实机界面预览（浅色 & 深色主题）
+
+| 独立工作区（浅色） | 独立工作区（深色） |
+| --- | --- |
+| ![Workspace Light](docs/screenshots/workspace-light.png) | ![Workspace Dark](docs/screenshots/workspace-dark.png) |
+
+| 74 引擎矩阵（浅色） | 74 引擎矩阵（深色） |
+| --- | --- |
+| ![Engine Matrix Light](docs/screenshots/engine-matrix-light.png) | ![Engine Matrix Dark](docs/screenshots/engine-matrix-dark.png) |
+
+| 设置页弹窗（浅色） | 设置页弹窗（深色） |
+| --- | --- |
+| ![Settings Light](docs/screenshots/settings-light.png) | ![Settings Dark](docs/screenshots/settings-dark.png) |
 - **非侵入式接管与安全恢复**：仅当 `web` 仍为 DSH 出厂默认时运行时自动接管（不覆写其他第三方搜索插件，不留静态 `web` 悬空补丁），并内置独立恢复命令 `npx dsh-easysearch-restore`。
 - **纯 ESM 免构建**：只依赖 `easy-websearch`（0 传递依赖），安装即用。
 
@@ -81,7 +98,7 @@ npx dsh-easysearch-restore
 
 ## 可视化设置项
 
-全部 17 个选项都可以在可视化设置界面中实时修改：
+全部 20 个选项都可以在可视化设置界面中实时修改：
 
 - **Settings（设置）→ Easy WebSearch**（独立设置页），或
 - **Plugins（插件）→ Easy WebSearch**（紧凑的插件配置表单），或
@@ -94,6 +111,7 @@ npx dsh-easysearch-restore
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `defaultLang` | `"auto"` | 默认语言/区域增强（`"auto"` / `"zh"` / `"en"`） |
+| `promptLang` | `"auto"` | 动态 `systemPrompt` 语言（`"auto"` 跟随 `defaultLang` / `"zh"` / `"en"`） |
 | `fast` | `false` | 极速模式（缩小引擎池并缩短超时） |
 | `direct` | `false` | 跳过 `HTTP(S)_PROXY`，所有请求直连 |
 | `maxPerDomain` | `3` | 融合结果头部单域名最多条数（`0` 表示不限制） |
@@ -110,6 +128,8 @@ npx dsh-easysearch-restore
 | `proxyUrl` | `""` | 可选子进程搜索/抓取 HTTP(S) 代理地址（如 `http://127.0.0.1:7890`）；`direct` 开启时忽略 |
 | `cacheTtlSec` | `60` | 进程内 LRU 搜索缓存 TTL，单位秒（`0` 关闭缓存，最大 `300`） |
 | `searxngBaseUrl` | `""` | 可选自建 SearXNG 地址（如 `http://localhost:8080`） |
+| `enableBrowserFetch` | `false` | 可选本机 Chrome/Edge 无头渲染兜底（主抓取失败或返回 `<120` 字符 SPA 空壳时启用） |
+| `browserPath` | `""` | 可选显式 Chrome/Edge 可执行文件路径（指定路径不存在时显式跳过，不静默回退） |
 
 环境变量中已配置的可选 Key（`BRAVE_API_KEY`、`TAVILY_API_KEY`、`SERPER_API_KEY`、`EXA_API_KEY`、`FIRECRAWL_API_KEY`、`BOCHA_API_KEY`、`METASO_API_KEY` 等）会自动被搜索池识别使用。完整 74 引擎列表见 [easy-websearch 引擎清单](https://github.com/xinghe-labs/easy-websearch/blob/main/references/providers.md)。
 

@@ -16,6 +16,7 @@ import {
   unwrapUntrustedFence,
 } from "./runner.js";
 import { DOMAIN_CATEGORIES } from "./catalog.js";
+import { fetchWithLocalBrowser } from "./browser-fetch.js";
 import { stripLoneSurrogates, truncateCodePoints, wrapUntrustedContent } from "./safe-text.js";
 
 export const PROVIDER_ID = "easy-websearch";
@@ -165,10 +166,65 @@ export function createSearchProvider(
   };
 }
 
+/** Primary-fetch failures that must never be retried through a local browser. */
+export const BROWSER_FALLBACK_SKIP_CODES = Object.freeze(new Set([
+  "WEB_FETCH_BLOCKED",
+  "WEB_FETCH_INVALID_URL",
+  "WEB_ABORTED",
+]));
+
+/** Body text with the leading `[via x · date]` meta line removed. */
+function fetchBodyText(content) {
+  return String(content ?? "").replace(/^\[[^\]]+\]\s*/, "").trim();
+}
+
+/** Bodies shorter than this are treated as a shell/stub page worth a browser retry. */
+export const NEAR_EMPTY_BODY_CHARS = 120;
+
+/**
+ * Try the local headless browser as a fetch fallback.
+ * Returns `null` for aborts, non-OK results, and empty bodies so the caller
+ * can keep reporting the primary failure.
+ */
+async function tryBrowserFetch(browserFetch, url, { cfg, timeoutSec, signal }) {
+  if (typeof browserFetch !== "function") return null;
+  let result;
+  try {
+    result = await browserFetch(url, {
+      browserPath: cfg.browserPath,
+      maxChars: cfg.maxFetchChars,
+      timeoutSec,
+      direct: cfg.direct,
+      proxyUrl: cfg.proxyUrl,
+      signal,
+    });
+  } catch {
+    return null;
+  }
+  if (!result?.ok || typeof result.content !== "string" || !result.content.trim()) return null;
+  return result;
+}
+
+/** Shape a `fetchWithLocalBrowser` success into DSH's `WebFetchResult`. */
+function normalizeBrowserFetchResult(result, requestUrl) {
+  return {
+    url: result.url || requestUrl,
+    statusCode: result.statusCode || 200,
+    body: { kind: "text", content: "[via local-browser]\n\n" + result.content },
+    truncated: Boolean(result.truncated),
+  };
+}
+
 /** Build the `WebFetchProvider` registered on `ctx.web`. */
 export function createFetchProvider(
   rawConfig,
-  { runScript = runEasyWebsearchScript, getExtraEnv, activity, researchStore } = {},
+  {
+    runScript = runEasyWebsearchScript,
+    getExtraEnv,
+    activity,
+    researchStore,
+    browserFetch = fetchWithLocalBrowser,
+  } = {},
 ) {
   return {
     id: PROVIDER_ID,
@@ -210,6 +266,27 @@ export function createFetchProvider(
       const wallTimeoutMs = Math.max((fetchTimeoutSec * 3 + 15) * 1000, 60_000);
       const extraEnv = typeof getExtraEnv === "function" ? await getExtraEnv() : {};
       const runId = activity ? activity.begin({ kind: "fetch", target: url }) : null;
+      const browserEnabled = cfg.enableBrowserFetch === true;
+      const browserOpts = { cfg, timeoutSec: fetchTimeoutSec, signal };
+      // Record the browser fallback exactly like a primary fetch (activity + research cache).
+      const acceptBrowserResult = (browserResult) => {
+        const browserNormalized = normalizeBrowserFetchResult(browserResult, url);
+        safeUpsert(researchStore, {
+          url: browserNormalized.url,
+          title: browserNormalized.url,
+          content: browserNormalized.body.content,
+          kind: "fetch",
+          via: "local-browser",
+        });
+        if (activity && runId) {
+          activity.finish(runId, {
+            resultCount: 1,
+            via: "local-browser",
+            sources: [{ url: browserNormalized.url, title: browserNormalized.url }],
+          });
+        }
+        return browserNormalized;
+      };
       try {
         const { code, stdout, stderr } = await runScript("fetch.mjs", args, {
           signal,
@@ -218,6 +295,11 @@ export function createFetchProvider(
         });
         const payload = parseJsonOutput(stdout, stderr, code, "fetch");
         const normalized = normalizeFetchResult(payload, url);
+        // A near-empty body means the primary chain returned a shell/stub page.
+        if (browserEnabled && fetchBodyText(normalized.body.content).length < NEAR_EMPTY_BODY_CHARS) {
+          const browserResult = await tryBrowserFetch(browserFetch, url, browserOpts);
+          if (browserResult) return acceptBrowserResult(browserResult);
+        }
         safeUpsert(researchStore, {
           url: normalized.url,
           title: payload?.title || normalized.url,
@@ -234,6 +316,10 @@ export function createFetchProvider(
         }
         return normalized;
       } catch (err) {
+        if (browserEnabled && !BROWSER_FALLBACK_SKIP_CODES.has(String(err?.code || ""))) {
+          const browserResult = await tryBrowserFetch(browserFetch, url, browserOpts);
+          if (browserResult) return acceptBrowserResult(browserResult);
+        }
         if (activity && runId) activity.fail(runId, err);
         throw err;
       }
