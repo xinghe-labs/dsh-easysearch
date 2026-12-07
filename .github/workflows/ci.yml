@@ -22,6 +22,6 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: node --check index.js && node --check src/runner.js && node --check src/providers.js
+      - run: node --check index.js && node --check client.js && node --check src/runner.js && node --check src/providers.js
       - run: npm test
       - run: npm pack --dry-run

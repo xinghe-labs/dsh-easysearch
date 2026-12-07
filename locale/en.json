@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Easy WebSearch",
-    "description": "Zero-key multi-engine RRF web search, 5-step code-preserving web fetch, and optional deep_research tool for DeepSeek Harness. Registers as a native ctx.web search and fetch provider (9 keyless engines out of the box, 15 intent verticals, 74 engines total with optional keys or self-hosted SearXNG). Switch providers anytime under Settings > Web search and fetch."
+    "description": "Zero-key multi-engine RRF web search, 5-step code-preserving web fetch, and optional deep_research tool for DeepSeek Harness. Registers as a native ctx.web search and fetch provider (9 keyless engines out of the box, 15 intent verticals, 74 engines total with optional keys or self-hosted SearXNG). Live visual settings are available in Settings → Easy WebSearch and Plugins → Easy WebSearch; both edit all 9 options and switch search/fetch providers without a restart. Declarative cordis.patch.yml profiles remain supported."
   }
 }

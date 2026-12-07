@@ -1,6 +1,6 @@
 {
   "name": "dsh-easysearch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness (DSH) native plugin powered by easy-websearch — zero-key multi-engine RRF web search, code-preserving web fetch, and deep research.",
   "license": "MIT",
   "author": "xinghe-labs",
@@ -18,11 +18,13 @@
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "src/",
     "cordis.patch.yml",
     "locale/*.json",
@@ -37,6 +39,13 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   },
   "keywords": [

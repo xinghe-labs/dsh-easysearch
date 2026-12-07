@@ -1,6 +1,6 @@
 name: publish-npm
 
-# Publishes dsh-websearch to npm when a GitHub Release is published
+# Publishes dsh-easysearch to npm when a GitHub Release is published
 # (or via manual workflow_dispatch).
 # Requires repo secret NPM_TOKEN (Settings -> Secrets and variables -> Actions).
 

@@ -4,10 +4,12 @@
  */
 import {
   buildChildEnv,
+  escapeLeadingDash,
   makeCodedError,
   normalizeFetchResult,
   normalizeResearchResult,
   normalizeSearchResult,
+  redactSensitiveText,
   resolveConfig,
   runEasyWebsearchScript,
 } from "./runner.js";
@@ -18,7 +20,7 @@ function parseJsonOutput(stdout, stderr, code, label) {
   try {
     return JSON.parse(stdout);
   } catch (err) {
-    const detail = (stderr || "").trim().slice(0, 300);
+    const detail = redactSensitiveText((stderr || "").trim().slice(0, 300));
     throw makeCodedError(
       `easy-websearch ${label} failed (exit ${code})${detail ? `: ${detail}` : ""}`,
       "WEB_PROVIDER_ERROR",
@@ -49,14 +51,15 @@ export function createSearchProvider(rawConfig, { runScript = runEasyWebsearchSc
         ? Math.min(Math.trunc(request.maxResults), 50)
         : 10;
 
-      const args = [query, "--json", "-n", String(maxResults), "--timeout", String(cfg.timeoutSec)];
+      const effectiveTimeoutSec = cfg.fast ? Math.min(cfg.timeoutSec, 4) : cfg.timeoutSec;
+      const args = [escapeLeadingDash(query), "--json", "-n", String(maxResults), "--timeout", String(effectiveTimeoutSec)];
       if (cfg.defaultLang === "zh" || cfg.defaultLang === "en") args.push("--lang", cfg.defaultLang);
       if (cfg.fast) args.push("--fast");
       if (cfg.direct) args.push("--direct");
-      if (cfg.engines) args.push("--engine", cfg.engines);
+      if (cfg.engines) args.push("--engine", escapeLeadingDash(cfg.engines));
       args.push("--max-per-domain", String(cfg.maxPerDomain));
 
-      const wallTimeoutMs = Math.max((cfg.timeoutSec + 20) * 1000, 45_000);
+      const wallTimeoutMs = Math.max((effectiveTimeoutSec + 20) * 1000, cfg.fast ? 30_000 : 45_000);
       const { code, stdout, stderr } = await runScript("search.mjs", args, {
         signal,
         timeoutMs: wallTimeoutMs,
@@ -85,6 +88,18 @@ export function createFetchProvider(rawConfig, { runScript = runEasyWebsearchScr
       if (!url) {
         throw makeCodedError("fetch url must be a non-empty string", "WEB_FETCH_INVALID_URL");
       }
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        throw makeCodedError(`invalid URL: ${url}`, "WEB_FETCH_INVALID_URL");
+      }
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        throw makeCodedError(`disallowed URL scheme (want http/https): ${parsedUrl.protocol}`, "WEB_FETCH_INVALID_URL");
+      }
+      if (parsedUrl.username || parsedUrl.password) {
+        throw makeCodedError("credentials in URLs are not allowed", "WEB_FETCH_BLOCKED");
+      }
       const cfg = resolveConfig(rawConfig);
       const fetchTimeoutSec = Math.max(cfg.timeoutSec, 15);
       const args = [
@@ -111,7 +126,59 @@ function pushCsvSites(cliArgs, flag, csv) {
   if (!csv) return;
   for (const part of String(csv).split(",")) {
     const s = part.trim();
-    if (s) cliArgs.push(flag, s);
+    if (s) cliArgs.push(flag, escapeLeadingDash(s));
+  }
+}
+
+const DEEP_RESEARCH_KEYS = new Set([
+  "question",
+  "queries",
+  "depth",
+  "lang",
+  "since",
+  "site",
+  "exclude_site",
+  "max_searches",
+  "max_fetches",
+  "excerpt_chars",
+]);
+
+const DEEP_RESEARCH_OPTIONAL_STRINGS = ["queries", "since", "site", "exclude_site"];
+
+const DEEP_RESEARCH_BOUNDED_INTEGERS = {
+  depth: [1, 5],
+  max_searches: [1, 10],
+  max_fetches: [0, 20],
+  excerpt_chars: [200, 10000],
+};
+
+/** Validate `deep_research` arguments before any child process is spawned. */
+function validateDeepResearchArgs(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    throw makeCodedError("deep_research arguments must be an object", "INVALID_ARGS");
+  }
+  for (const key of Object.keys(args)) {
+    if (!DEEP_RESEARCH_KEYS.has(key)) {
+      throw makeCodedError(`unknown deep_research argument: ${key}`, "INVALID_ARGS");
+    }
+  }
+  if (typeof args.question !== "string" || args.question.trim().length === 0) {
+    throw makeCodedError("question must be a non-empty string", "INVALID_ARGS");
+  }
+  for (const key of DEEP_RESEARCH_OPTIONAL_STRINGS) {
+    if (args[key] !== undefined && typeof args[key] !== "string") {
+      throw makeCodedError(`${key} must be a string`, "INVALID_ARGS");
+    }
+  }
+  if (args.lang !== undefined && args.lang !== "zh" && args.lang !== "en") {
+    throw makeCodedError('lang must be "zh" or "en"', "INVALID_ARGS");
+  }
+  for (const [key, [min, max]] of Object.entries(DEEP_RESEARCH_BOUNDED_INTEGERS)) {
+    if (args[key] === undefined) continue;
+    const value = args[key];
+    if (!Number.isInteger(value) || value < min || value > max) {
+      throw makeCodedError(`${key} must be an integer between ${min} and ${max}`, "INVALID_ARGS");
+    }
   }
 }
 
@@ -119,7 +186,6 @@ function pushCsvSites(cliArgs, flag, csv) {
 export function createDeepResearchTool(rawConfig, { runScript = runEasyWebsearchScript } = {}) {
   return {
     name: "deep_research",
-    environment: "independent",
     description:
       "Multi-round web research evidence collector backed by easy-websearch. " +
       "Decomposes a complex question into sub-queries, runs parallel multi-engine searches, " +
@@ -206,14 +272,14 @@ export function createDeepResearchTool(rawConfig, { runScript = runEasyWebsearch
     timeoutMs: 120_000,
     isConcurrencySafe: () => true,
     presentCall(args) {
-      const title = String(args?.question || "deep_research");
+      const title = typeof args?.question === "string" && args.question.trim()
+        ? args.question.trim()
+        : "deep_research";
       return { card: "generic", title, kind: "search", rawInput: title };
     },
     async execute(args, exec) {
-      const question = String(args?.question || "").trim();
-      if (!question) {
-        throw makeCodedError("question is required", "WEB_INVALID_REQUEST");
-      }
+      validateDeepResearchArgs(args);
+      const question = String(args.question).trim();
       const cfg = resolveConfig(rawConfig);
       const depth = Math.min(Math.max(Number(args?.depth ?? 2) || 2, 1), 5);
       const maxSearches = Math.min(Math.max(Number(args?.max_searches ?? 4) || 4, 1), 10);
@@ -222,7 +288,7 @@ export function createDeepResearchTool(rawConfig, { runScript = runEasyWebsearch
       const lang = args?.lang || (cfg.defaultLang !== "auto" ? cfg.defaultLang : "");
 
       const cliArgs = [
-        question,
+        escapeLeadingDash(question),
         "--json",
         "--depth", String(depth),
         "--max-searches", String(maxSearches),
@@ -230,10 +296,10 @@ export function createDeepResearchTool(rawConfig, { runScript = runEasyWebsearch
         "--excerpt-chars", String(Math.trunc(excerptChars)),
         "--timeout", String(cfg.timeoutSec),
       ];
-      if (args?.queries) cliArgs.push("--queries", String(args.queries));
+      if (args?.queries) cliArgs.push("--queries", escapeLeadingDash(args.queries));
       if (lang === "zh" || lang === "en") cliArgs.push("--lang", lang);
-      if (args?.since) cliArgs.push("--since", String(args.since));
-      if (cfg.engines) cliArgs.push("--engine", cfg.engines);
+      if (args?.since) cliArgs.push("--since", escapeLeadingDash(args.since));
+      if (cfg.engines) cliArgs.push("--engine", escapeLeadingDash(cfg.engines));
       if (cfg.direct) cliArgs.push("--direct");
       pushCsvSites(cliArgs, "--site", args?.site);
       pushCsvSites(cliArgs, "--exclude-site", args?.exclude_site);

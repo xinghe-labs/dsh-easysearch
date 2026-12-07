@@ -1,7 +1,14 @@
 # DeepSeek Harness bundle patch for dsh-easysearch.
 # 1. Mounts the native easy-websearch search/fetch provider + optional deep_research tool.
 # 2. Selects easy-websearch as the default searchProvider and fetchProvider on `web`
-#    (users can still switch back anytime in DSH Settings; uninstalling restores defaults).
+#    (override web.config.searchProvider/fetchProvider in your profile cordis.patch.yml,
+#     or disable/uninstall this bundle, to restore the defaults).
+# 3. On the DSH web client this bundle also contributes a Visual Settings UI:
+#    Settings -> Easy WebSearch (standalone page) and Plugins -> Easy WebSearch
+#    (compact bundle form). Both edit all 9 options below and switch the active
+#    web providers live through ctx.configForms — no restart required. The
+#    enableDeepResearch flag is volatile, so toggling it applies on the next turn.
+#    The values below stay the declarative source for CLI/TUI and --patch profiles.
 - insert:
     - id: dsh-easysearch
       name: dsh-easysearch

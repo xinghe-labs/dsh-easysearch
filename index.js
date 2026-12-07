@@ -7,7 +7,8 @@
  *     and typed failure cooldowns.
  *   - `ctx.web` fetch provider (`easy-websearch`): 5-step fallback URL-to-Markdown
  *     reader preserving `<pre><code>` blocks and tables with SSRF protection.
- *   - Optional `deep_research` tool on `ctx.tools` (when `enableDeepResearch: true`).
+ *   - Optional `deep_research` tool on `ctx.tools` (live-toggleable via
+ *     `enableDeepResearch`, which is registered with a step-time `when` predicate).
  */
 import {
   PROVIDER_ID,
@@ -55,7 +56,7 @@ export function buildConfigSchema(z) {
     maxPerDomain: field(z.number(), DEFAULT_CONFIG.maxPerDomain, "Max results per domain in the head of fused results (0 = unlimited)."),
     timeoutSec: field(z.number(), DEFAULT_CONFIG.timeoutSec, "Per-engine request timeout in seconds (2-60)."),
     maxFetchChars: field(z.number(), DEFAULT_CONFIG.maxFetchChars, "Maximum characters returned by web_fetch (500-100000)."),
-    enableDeepResearch: field(z.boolean(), DEFAULT_CONFIG.enableDeepResearch, "Register the multi-round deep_research tool on ctx.tools.", false),
+    enableDeepResearch: field(z.boolean(), DEFAULT_CONFIG.enableDeepResearch, "Register the multi-round deep_research tool on ctx.tools.", true),
     engines: field(z.string(), DEFAULT_CONFIG.engines, "Optional comma-separated engine allowlist (leave blank for automatic routing)."),
     searxngBaseUrl: field(z.string(), DEFAULT_CONFIG.searxngBaseUrl, "Optional self-hosted SearXNG base URL (e.g. http://localhost:8080)."),
   });
@@ -83,17 +84,15 @@ export function apply(ctx, config = {}) {
   ctx.web.registerSearchProvider(searchProvider);
   ctx.web.registerFetchProvider(fetchProvider);
 
-  const initial = resolveConfig(config);
-  if (initial.enableDeepResearch) {
-    const tool = createDeepResearchTool(config);
-    if (typeof ctx.inject === "function") {
-      ctx.inject(["tools"], (toolCtx) => {
-        if (toolCtx.tools && typeof toolCtx.tools.register === "function") {
-          toolCtx.tools.register(tool);
-        }
-      });
-    } else if (ctx.tools && typeof ctx.tools.register === "function") {
-      ctx.tools.register(tool);
-    }
+  const tool = createDeepResearchTool(config);
+  const registerOptions = { when: () => resolveConfig(config).enableDeepResearch };
+  if (typeof ctx.inject === "function") {
+    ctx.inject(["tools"], (toolCtx) => {
+      if (toolCtx.tools && typeof toolCtx.tools.register === "function") {
+        toolCtx.tools.register(tool, registerOptions);
+      }
+    });
+  } else if (ctx.tools && typeof ctx.tools.register === "function") {
+    ctx.tools.register(tool, registerOptions);
   }
 }

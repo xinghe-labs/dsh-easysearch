@@ -11,6 +11,14 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
+let HostWebError = null;
+try {
+  const mod = await import("@deepseek-ai/dsh-web");
+  if (typeof mod?.WebError === "function") HostWebError = mod.WebError;
+} catch {
+  // Standalone execution outside DSH host; fall back to plain Error.
+}
+
 const require = createRequire(import.meta.url);
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -51,12 +59,33 @@ export function resolveConfig(raw = {}) {
   };
 }
 
-/** Create an Error carrying a machine-routable `code` (compatible with DSH WebError). */
+/** Use the host's WebError (HarnessError) when available; otherwise retain its name/code. */
 export function makeCodedError(message, code, cause) {
+  if (HostWebError) {
+    return new HostWebError(message, code, cause !== undefined ? { cause } : undefined);
+  }
   const err = new Error(message, cause !== undefined ? { cause } : undefined);
   err.name = "WebError";
   err.code = code;
   return err;
+}
+
+const URL_CREDENTIALS_RE = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#@:]*):([^\s/?#@]*)@/gi;
+const BEARER_TOKEN_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+const QUERY_SECRET_RE = /([?&;](?:api[_-]?key|apikey|access[_-]?token|token|key|secret|password|passwd)=)([^&\s#]+)/gi;
+
+/** Mask credentials, bearer tokens, and query-string secrets before surfacing text. */
+export function redactSensitiveText(text) {
+  return String(text ?? "")
+    .replace(URL_CREDENTIALS_RE, "$1$2:***@")
+    .replace(BEARER_TOKEN_RE, "Bearer ***")
+    .replace(QUERY_SECRET_RE, "$1***");
+}
+
+/** Keep dash-prefixed text from being parsed as CLI flags. */
+export function escapeLeadingDash(value) {
+  const s = String(value ?? "");
+  return s.startsWith("-") ? " " + s : s;
 }
 
 /** Locate a script inside the installed `easy-websearch` package. */
@@ -95,6 +124,8 @@ export function runEasyWebsearchScript(scriptName, args, {
   timeoutMs = 90_000,
   env = process.env,
   resolvePath,
+  maxStdoutBytes = 4 * 1024 * 1024,
+  maxStderrBytes = 256 * 1024,
 } = {}) {
   if (signal?.aborted) {
     return Promise.reject(makeCodedError("Request aborted", "WEB_ABORTED", signal.reason));
@@ -119,6 +150,8 @@ export function runEasyWebsearchScript(scriptName, args, {
 
     let stdout = "";
     let stderr = "";
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     let settled = false;
     let timedOut = false;
 
@@ -148,13 +181,41 @@ export function runEasyWebsearchScript(scriptName, args, {
     const timer = setTimeout(() => {
       timedOut = true;
       killChild();
+      finish(reject, makeCodedError(
+        `easy-websearch (${scriptName}) timed out after ${Math.round(timeoutMs / 1000)}s`,
+        "WEB_TIMEOUT",
+      ));
     }, timeoutMs);
     if (typeof timer.unref === "function") timer.unref();
 
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.stdout.on("data", (chunk) => {
+      if (settled) return;
+      stdoutBytes += Buffer.byteLength(chunk, "utf8");
+      if (stdoutBytes > maxStdoutBytes) {
+        killChild();
+        finish(reject, makeCodedError(
+          `easy-websearch (${scriptName}) output exceeded ${maxStdoutBytes} bytes`,
+          "WEB_PROVIDER_ERROR",
+        ));
+        return;
+      }
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      if (settled) return;
+      const remaining = maxStderrBytes - stderrBytes;
+      if (remaining <= 0) return;
+      const chunkBytes = Buffer.byteLength(chunk, "utf8");
+      if (chunkBytes <= remaining) {
+        stderr += chunk;
+        stderrBytes += chunkBytes;
+        return;
+      }
+      stderr += Buffer.from(chunk, "utf8").subarray(0, remaining).toString("utf8");
+      stderrBytes += remaining;
+    });
 
     child.on("error", (err) => {
       finish(reject, makeCodedError(
@@ -215,11 +276,11 @@ export function normalizeFetchResult(payload, requestUrl) {
     throw makeCodedError("easy-websearch returned invalid fetch output", "WEB_FETCH_FAILED");
   }
   if (!payload.ok) {
-    const msg = String(payload.error || "Failed to fetch URL");
+    const msg = redactSensitiveText(String(payload.error || "Failed to fetch URL"));
     const lower = msg.toLowerCase();
-    const code = /private|loopback|ssrf|metadata|blocked/.test(lower)
+    const code = /private|loopback|ssrf|metadata|blocked|credentials in urls/.test(lower)
       ? "WEB_FETCH_BLOCKED"
-      : /invalid url|unsupported protocol/.test(lower)
+      : /invalid url|unsupported protocol|disallowed url scheme/.test(lower)
         ? "WEB_FETCH_INVALID_URL"
         : "WEB_FETCH_FAILED";
     throw makeCodedError(msg, code);
@@ -248,6 +309,15 @@ export function normalizeResearchResult(payload, question) {
   const crossHits = Array.isArray(payload.cross_hits) ? payload.cross_hits : [];
   const quality = payload.quality && typeof payload.quality === "object" ? payload.quality : {};
   const budget = payload.budget_used && typeof payload.budget_used === "object" ? payload.budget_used : {};
+  const urlToTitle = new Map();
+  for (const round of evidence) {
+    if (!Array.isArray(round?.results)) continue;
+    for (const hit of round.results) {
+      if (typeof hit?.url === "string" && hit.url.trim() && typeof hit.title === "string" && hit.title.trim()) {
+        urlToTitle.set(hit.url.trim(), hit.title.trim());
+      }
+    }
+  }
 
   const seenUrls = new Set();
   const sources = [];
@@ -265,15 +335,20 @@ export function normalizeResearchResult(payload, question) {
     lines.push("", "## Cross-corroborated sources");
     for (const ch of crossHits.slice(0, 8)) {
       if (!ch?.url) continue;
-      const label = ch.title || ch.url;
-      const count = ch.count || (Array.isArray(ch.queries) ? ch.queries.length : 2);
-      lines.push(`- [${label}](${ch.url}) (matched ${count} sub-queries)`);
+      const label = ch.title || urlToTitle.get(ch.url) || ch.url;
+      const corroboration = Array.isArray(ch.engines) && ch.engines.length
+        ? `(corroborated by ${ch.engines.length} engines: ${ch.engines.join("+")})`
+        : Array.isArray(ch.queries) && ch.queries.length
+          ? `(matched ${ch.queries.length} sub-queries)`
+          : `(corroborated by ${ch.count || 2} engines)`;
+      lines.push(`- [${label}](${ch.url}) ${corroboration}`);
     }
   }
 
   for (const round of evidence) {
     if (!round || !Array.isArray(round.results) || !round.results.length) continue;
-    lines.push("", `## Sub-query: ${round.query}`);
+    const subQuery = round.subQuery || round.query || "(sub-query)";
+    lines.push("", `## Sub-query: ${subQuery}`);
     for (const hit of round.results) {
       if (!hit || typeof hit.url !== "string" || !hit.url.trim()) continue;
       const url = hit.url.trim();
@@ -282,8 +357,9 @@ export function normalizeResearchResult(payload, question) {
       const dateStr = hit.date ? ` (${hit.date})` : "";
       lines.push(`- [${title}](${url})${dateStr}${eng}`);
       if (hit.snippet) lines.push(`  - Snippet: ${String(hit.snippet).replace(/\s+/g, " ").trim().slice(0, 300)}`);
-      if (hit.excerpt) {
-        const excerpt = unwrapUntrustedFence(hit.excerpt).trim();
+      const rawExcerpt = hit.content_excerpt ?? hit.excerpt;
+      if (typeof rawExcerpt === "string" && rawExcerpt.trim()) {
+        const excerpt = unwrapUntrustedFence(rawExcerpt).trim();
         lines.push(`  - Excerpt:\n    ${excerpt.replace(/\r?\n/g, "\n    ")}`);
       }
       if (!seenUrls.has(url)) {

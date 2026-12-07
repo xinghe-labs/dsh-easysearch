@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Easy WebSearch 多引擎搜索",
-    "description": "面向 DeepSeek Harness 的零 Key 多引擎 RRF 网页搜索、保留代码块的五级网页正文抽取与可选 deep_research 深度调研工具。原生注册为 ctx.web 搜索与抓取提供方（开箱自带 9 个免 Key 引擎 + 15 个按意图垂直源，共 74 引擎可扩展或接入自建 SearXNG）。可随时在 设置 > 网页搜索与抓取 中切换提供方。"
+    "description": "面向 DeepSeek Harness 的零 Key 多引擎 RRF 网页搜索、保留代码块的五级网页正文抽取与可选 deep_research 深度调研工具。原生注册为 ctx.web 搜索与抓取提供方（开箱自带 9 个免 Key 引擎 + 15 个按意图垂直源，共 74 引擎可扩展或接入自建 SearXNG）。可在 Settings（设置）→ Easy WebSearch 与 Plugins（插件）→ Easy WebSearch 中实时编辑全部 9 个选项并切换搜索/抓取提供方，无需重启；声明式 cordis.patch.yml 配置方式仍然受支持。"
   }
 }
