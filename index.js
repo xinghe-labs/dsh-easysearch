@@ -1,5 +1,5 @@
 /**
- * dsh-websearch — Native DeepSeek Harness (DSH) plugin powered by easy-websearch.
+ * dsh-easysearch — Native DeepSeek Harness (DSH) plugin powered by easy-websearch.
  *
  * Registers:
  *   - `ctx.web` search provider (`easy-websearch`): 9 keyless engines + 15 intent

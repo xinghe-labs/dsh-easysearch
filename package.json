@@ -4,13 +4,13 @@
   "description": "DeepSeek Harness (DSH) native plugin powered by easy-websearch — zero-key multi-engine RRF web search, code-preserving web fetch, and deep research.",
   "license": "MIT",
   "author": "xinghe-labs",
-  "homepage": "https://github.com/xinghe-labs/dsh-websearch#readme",
+  "homepage": "https://github.com/xinghe-labs/dsh-easysearch#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xinghe-labs/dsh-websearch.git"
+    "url": "git+https://github.com/xinghe-labs/dsh-easysearch.git"
   },
   "bugs": {
-    "url": "https://github.com/xinghe-labs/dsh-websearch/issues"
+    "url": "https://github.com/xinghe-labs/dsh-easysearch/issues"
   },
   "type": "module",
   "engines": {

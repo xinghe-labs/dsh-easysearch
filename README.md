@@ -1,4 +1,4 @@
-# dsh-websearch
+# dsh-easysearch
 
 English | [简体中文](README.zh-CN.md)
 
@@ -21,18 +21,18 @@ English | [简体中文](README.zh-CN.md)
 dsh plugin add dsh-easysearch
 
 # Or directly from GitHub
-dsh plugin add github:xinghe-labs/dsh-websearch
+dsh plugin add github:xinghe-labs/dsh-easysearch
 ```
 
 ### Option 2: DSH Web / Desktop UI
 
-Open **Plugins → Add plugin**, paste `github:xinghe-labs/dsh-websearch` (or a local checkout directory), and click install.
+Open **Plugins → Add plugin**, paste `dsh-easysearch` or `github:xinghe-labs/dsh-easysearch` (or a local checkout directory), and click install.
 
 ### Option 3: Local development checkout
 
 ```bash
-git clone https://github.com/xinghe-labs/dsh-websearch
-cd dsh-websearch
+git clone https://github.com/xinghe-labs/dsh-easysearch
+cd dsh-easysearch
 npm install
 npm test
 ```

@@ -1,4 +1,4 @@
-# dsh-websearch（中文说明）
+# dsh-easysearch（中文说明）
 
 [English](README.md) | 简体中文
 
@@ -21,18 +21,18 @@
 dsh plugin add dsh-easysearch
 
 # 或直接从 GitHub 安装
-dsh plugin add github:xinghe-labs/dsh-websearch
+dsh plugin add github:xinghe-labs/dsh-easysearch
 ```
 
 ### 方式 2：DSH Web / Desktop 界面安装
 
-打开 **Plugins（插件）→ Add plugin（添加插件）**，填入 `github:xinghe-labs/dsh-websearch`（或本地克隆路径）即可安装。
+打开 **Plugins（插件）→ Add plugin（添加插件）**，填入 `dsh-easysearch` 或 `github:xinghe-labs/dsh-easysearch`（或本地克隆路径）即可安装。
 
 ### 方式 3：本地开发测试
 
 ```bash
-git clone https://github.com/xinghe-labs/dsh-websearch
-cd dsh-websearch
+git clone https://github.com/xinghe-labs/dsh-easysearch
+cd dsh-easysearch
 npm install
 npm test
 ```
