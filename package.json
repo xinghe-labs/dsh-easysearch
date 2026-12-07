@@ -1,0 +1,56 @@
+{
+  "name": "dsh-websearch",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness (DSH) native plugin powered by easy-websearch — zero-key multi-engine RRF web search, code-preserving web fetch, and deep research.",
+  "license": "MIT",
+  "author": "xinghe-labs",
+  "homepage": "https://github.com/xinghe-labs/dsh-websearch#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xinghe-labs/dsh-websearch.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xinghe-labs/dsh-websearch/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "src/",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "easy-websearch": "^0.2.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh-plugins",
+    "deepseek-harness",
+    "cordis-plugin",
+    "web-search",
+    "web-fetch",
+    "deep-research",
+    "easy-websearch",
+    "zero-config"
+  ],
+  "scripts": {
+    "test": "node --test tests/plugin.test.mjs"
+  }
+}

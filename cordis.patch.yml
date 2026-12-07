@@ -1,0 +1,21 @@
+# DeepSeek Harness bundle patch for dsh-websearch.
+# 1. Mounts the native easy-websearch search/fetch provider + optional deep_research tool.
+# 2. Selects easy-websearch as the default searchProvider and fetchProvider on `web`
+#    (users can still switch back anytime in DSH Settings; uninstalling restores defaults).
+- insert:
+    - id: dsh-websearch
+      name: dsh-websearch
+      config:
+        defaultLang: auto
+        fast: false
+        direct: false
+        maxPerDomain: 3
+        timeoutSec: 12
+        maxFetchChars: 20000
+        enableDeepResearch: true
+
+- id: web
+  name: "@deepseek-ai/dsh-web"
+  config:
+    searchProvider: easy-websearch
+    fetchProvider: easy-websearch
