@@ -50,13 +50,13 @@ jobs:
             reason="tag $TAG does not match package.json v$version"
           elif [ -z "${NODE_AUTH_TOKEN:-}" ]; then
             reason="NPM_TOKEN secret is not configured (Settings -> Secrets and variables -> Actions)"
-          elif npm view "dsh-websearch@$version" version >/dev/null 2>&1; then
-            reason="dsh-websearch@$version is already on npm"
+          elif npm view "dsh-easysearch@$version" version >/dev/null 2>&1; then
+            reason="dsh-easysearch@$version is already on npm"
           fi
 
           if [ -z "$reason" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::publishing dsh-websearch@$version"
+            echo "::notice::publishing dsh-easysearch@$version"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "::notice::skipping npm publish — $reason"

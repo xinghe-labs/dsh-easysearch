@@ -27,7 +27,7 @@ export {
 };
 
 /** Cordis plugin name used by DSH loader diagnostics. */
-export const name = "dsh-websearch";
+export const name = "dsh-easysearch";
 
 /** Required Cordis service; `tools` is injected optionally inside `apply`. */
 export const inject = ["web"];

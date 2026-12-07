@@ -26,7 +26,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 test("manifest, cordis.patch.yml, locales, and icon satisfy DSH bundle contract", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
-  assert.equal(pkg.name, "dsh-websearch");
+  assert.equal(pkg.name, "dsh-easysearch");
   assert.equal(pkg.type, "module");
   assert.equal(pkg.dsh?.bundle?.patch, "./cordis.patch.yml");
   assert.equal(pkg.exports?.["."], "./index.js");
@@ -36,7 +36,7 @@ test("manifest, cordis.patch.yml, locales, and icon satisfy DSH bundle contract"
   assert.equal(Object.keys(pkg.dependencies).length, 1, "only depends on easy-websearch");
 
   const patch = fs.readFileSync(path.join(rootDir, "cordis.patch.yml"), "utf8");
-  assert.match(patch, /id:\s*dsh-websearch/);
+  assert.match(patch, /id:\s*dsh-easysearch/);
   assert.match(patch, /searchProvider:\s*easy-websearch/);
   assert.match(patch, /fetchProvider:\s*easy-websearch/);
 
@@ -118,7 +118,7 @@ test("apply registers search/fetch providers on ctx.web and optional deep_resear
     },
   };
 
-  assert.equal(plugin.name, "dsh-websearch");
+  assert.equal(plugin.name, "dsh-easysearch");
   assert.deepEqual(plugin.inject, ["web"]);
 
   plugin.apply(ctx, { enableDeepResearch: true });

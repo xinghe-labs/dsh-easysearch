@@ -17,11 +17,11 @@ English | [简体中文](README.zh-CN.md)
 ### Option 1: DSH CLI
 
 ```bash
-# From GitHub
-dsh plugin add github:xinghe-labs/dsh-websearch
+# From npm (recommended)
+dsh plugin add dsh-easysearch
 
-# Or from npm (once published)
-dsh plugin add dsh-websearch
+# Or directly from GitHub
+dsh plugin add github:xinghe-labs/dsh-websearch
 ```
 
 ### Option 2: DSH Web / Desktop UI
@@ -43,7 +43,7 @@ Then install the local folder path via **Plugins → Add plugin**.
 
 ## What changes on install
 
-`cordis.patch.yml` mounts `dsh-websearch` and selects `easy-websearch` as the default `searchProvider` and `fetchProvider` on `@deepseek-ai/dsh-web` so it works immediately with zero extra configuration.
+`cordis.patch.yml` mounts `dsh-easysearch` and selects `easy-websearch` as the default `searchProvider` and `fetchProvider` on `@deepseek-ai/dsh-web` so it works immediately with zero extra configuration.
 
 - You can switch back to DeepSeek Official search or the built-in `http` fetcher anytime under **Settings → Web search and fetch**.
 - Removing or disabling the bundle cleanly restores DSH's original providers and removes `deep_research`.

@@ -17,11 +17,11 @@
 ### 方式 1：DSH CLI 一键安装
 
 ```bash
-# 从 GitHub 安装
-dsh plugin add github:xinghe-labs/dsh-websearch
+# 从 npm 安装（推荐）
+dsh plugin add dsh-easysearch
 
-# 或从 npm 安装（发包后）
-dsh plugin add dsh-websearch
+# 或直接从 GitHub 安装
+dsh plugin add github:xinghe-labs/dsh-websearch
 ```
 
 ### 方式 2：DSH Web / Desktop 界面安装
@@ -41,7 +41,7 @@ npm test
 
 ## 安装后会发生什么
 
-`cordis.patch.yml` 会挂载 `dsh-websearch`，并将 `@deepseek-ai/dsh-web` 的默认 `searchProvider` 和 `fetchProvider` 指向 `easy-websearch`，实现零配置开箱即用：
+`cordis.patch.yml` 会挂载 `dsh-easysearch`，并将 `@deepseek-ai/dsh-web` 的默认 `searchProvider` 和 `fetchProvider` 指向 `easy-websearch`，实现零配置开箱即用：
 
 - 随时可在 **Settings（设置）→ Web search and fetch（网页搜索与抓取）** 中自由切回 DeepSeek 官方搜索或内置 `http` 抓取器；
 - 停用或卸载本插件会自动还原 DSH 原有配置，并干净移除 `deep_research` 工具。
