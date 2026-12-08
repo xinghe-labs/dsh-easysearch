@@ -386,6 +386,10 @@ export async function fetchWithLocalBrowser(url, {
   direct = false,
   proxyUrl = "",
   signal,
+  platform = process.platform,
+  env = process.env,
+  existsSync = fs.existsSync,
+  getuid = process.getuid,
   detectImpl = detectBrowserBinary,
   spawnImpl = spawn,
 } = {}) {
@@ -416,7 +420,9 @@ export async function fetchWithLocalBrowser(url, {
 
   let detected;
   try {
-    detected = typeof detectImpl === "function" ? detectImpl(browserPath) : null;
+    detected = typeof detectImpl === "function"
+      ? detectImpl(browserPath, { platform, env, existsSync })
+      : null;
   } catch (err) {
     return { ok: false, code: "BROWSER_UNAVAILABLE", error: err?.message || "Browser detection failed" };
   }
@@ -430,10 +436,10 @@ export async function fetchWithLocalBrowser(url, {
 
   const args = [...BROWSER_ARGS];
   if (
-    process.platform === "linux"
+    platform === "linux"
     && (
-      (typeof process.getuid === "function" && process.getuid() === 0)
-      || process.env.EASY_WEB_SEARCH_BROWSER_NO_SANDBOX === "1"
+      (typeof getuid === "function" && getuid() === 0)
+      || env?.EASY_WEB_SEARCH_BROWSER_NO_SANDBOX === "1"
     )
   ) {
     args.push("--no-sandbox", "--disable-dev-shm-usage");

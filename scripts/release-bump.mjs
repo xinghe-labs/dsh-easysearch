@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildClientSource } from "./build-client.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
@@ -171,14 +172,28 @@ function planBridgeJs(version) {
   return { file: "src/bridge.js", before, after, detail };
 }
 
+function planClientConstantsJs(version) {
+  const rel = "client-src/constants.js";
+  const before = readText(rel);
+  const regex = /(FALLBACK_VERSION\s*=\s*")v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?("\s*;)/u;
+  const match = before.match(regex);
+  if (!match) fail(`${rel}: FALLBACK_VERSION not found.`);
+  const current = match[0].match(/"([^"]+)"/u)?.[1] ?? "unknown";
+  const after = replaceExactlyOnce(before, regex, `$1v${version}$2`, `${rel} FALLBACK_VERSION`);
+  const detail = current === `v${version}` ? `already v${version}` : `${current} -> v${version}`;
+  return { file: rel, before, after, detail };
+}
+
 function planClientJs(version) {
   const before = readText("client.js");
   const regex = /(FALLBACK_VERSION\s*=\s*")v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?("\s*;)/u;
-  const match = before.match(regex);
-  if (!match) fail("client.js: FALLBACK_VERSION not found.");
-  const current = match[0].match(/"([^"]+)"/u)?.[1] ?? "unknown";
-  const after = replaceExactlyOnce(before, regex, `$1v${version}$2`, "client.js FALLBACK_VERSION");
-  const detail = current === `v${version}` ? `already v${version}` : `${current} -> v${version}`;
+  const current = before.match(regex)?.[0]?.match(/"([^"]+)"/u)?.[1] ?? "unknown";
+  const after = OPTIONS.dryRun
+    ? replaceExactlyOnce(before, regex, `$1v${version}$2`, "client.js FALLBACK_VERSION")
+    : buildClientSource(ROOT);
+  const detail = current === `v${version}` && after === before
+    ? `already v${version}`
+    : `${current} -> v${version} (rebuilt from client-src/)`;
   return { file: "client.js", before, after, detail };
 }
 
@@ -261,7 +276,7 @@ function main() {
     planPackageJson(version),
     planIndexJs(version),
     planBridgeJs(version),
-    planClientJs(version),
+    planClientConstantsJs(version),
     planMarketIndex(version),
   ];
 
@@ -275,6 +290,14 @@ function main() {
       detail: plan.detail,
     });
   }
+  const clientPlan = planClientJs(version);
+  const clientChanged = clientPlan.after !== clientPlan.before;
+  if (clientChanged && !OPTIONS.dryRun) writeText(clientPlan.file, clientPlan.after);
+  fileRows.push({
+    file: clientPlan.file,
+    status: clientChanged ? (OPTIONS.dryRun ? "planned" : "updated") : "unchanged",
+    detail: clientPlan.detail,
+  });
 
   const verificationRows = [];
   let failed = "";
@@ -304,9 +327,14 @@ function main() {
         status: packageGate.ok ? "passed" : "failed",
         detail: packageGate.detail,
       });
-      const tests = runCommand("plugin tests", process.execPath, ["--test", "tests/plugin.test.mjs"]);
+      const tests = runCommand("test suite", process.execPath, [
+        "--test",
+        "tests/plugin.test.mjs",
+        "tests/client.test.mjs",
+        "tests/browser-live.test.mjs",
+      ]);
       verificationRows.push({
-        file: "tests/plugin.test.mjs",
+        file: "tests/*.test.mjs",
         status: tests.ok ? "passed" : "failed",
         detail: tests.detail,
       });

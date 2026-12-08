@@ -11,8 +11,8 @@
 ## 0. 上架前检查（Pre-flight）
 
 ```bash
-node scripts/verify-package.mjs          # 包契约 + market-index.json 格式 1 + npm tarball
-node --test tests/plugin.test.mjs        # 插件行为测试
+node scripts/verify-package.mjs          # 包契约 + client-src 防漂移 + market-index.json 格式 1 + npm tarball
+npm test                                 # 后端 + client-src 前端 + 浏览器沙箱/SPA 全量测试
 node scripts/release-bump.mjs <version> --verify
 python scripts/e2e-web.py --screenshots-dir artifacts/e2e --dark-mode
 ```

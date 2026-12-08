@@ -3567,3 +3567,91 @@ test("Cordis tools/execute hook correlates web_search activity with sessionId", 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("activity.update tracks live in-flight stages with secret redaction and strips transient fields on finish", () => {
+  const tracker = createActivityTracker();
+  const id = tracker.begin({
+    kind: "research",
+    target: "test live progress",
+    stage: "preparing",
+    detail: "https://api.example/x?token=secret123",
+    progress: { completed: 0, total: 3 },
+  });
+  let snap = tracker.snapshot();
+  assert.equal(snap.inFlight.length, 1);
+  assert.equal(snap.inFlight[0].stage, "preparing");
+  assert.ok(!snap.inFlight[0].detail.includes("secret123"));
+  assert.deepEqual(snap.inFlight[0].progress, { completed: 0, total: 3 });
+
+  tracker.update(id, {
+    stage: "searching",
+    detail: "Bearer abcdefgh123456 running 4 engines",
+    progress: { completed: 2, total: 3 },
+    engines: ["ddg", "bing"],
+  });
+  snap = tracker.snapshot();
+  assert.equal(snap.inFlight[0].stage, "searching");
+  assert.ok(!snap.inFlight[0].detail.includes("abcdefgh123456"));
+  assert.deepEqual(snap.inFlight[0].progress, { completed: 2, total: 3 });
+  assert.deepEqual(snap.inFlight[0].engines, ["ddg", "bing"]);
+
+  tracker.finish(id, { resultCount: 4, quality: "good" });
+  const doneSnap = tracker.snapshot();
+  assert.equal(doneSnap.inFlight.length, 0);
+  assert.equal(doneSnap.history.length, 1);
+  assert.equal(doneSnap.history[0].stage, undefined);
+  assert.equal(doneSnap.history[0].progress, undefined);
+});
+
+test("deep_research emits phased progress (preparing -> searching -> indexing) to activity and exec.onProgress", async () => {
+  const tracker = createActivityTracker();
+  const events = [];
+  let inFlightDuringSearch = null;
+  const tool = createDeepResearchTool({}, {
+    activity: tracker,
+    runScript: async (_name, _args, opts) => {
+      inFlightDuringSearch = tracker.snapshot().inFlight[0] || null;
+      opts?.onStderrLine?.("Fetched 2/2 candidate pages");
+      return {
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          question: "progress test",
+          quality: { level: "good", sources: 1, domains: 1, fetched: 1 },
+          evidence: [{ subQuery: "q1", results: [{ url: "https://docs.example/a", title: "A", snippet: "ok", content_excerpt: "body" }] }],
+          cross_hits: [],
+        }),
+      };
+    },
+  });
+
+  const out = await tool.execute({ question: "progress test" }, {
+    onProgress: (p) => events.push({ ...p }),
+  });
+  assert.equal(out.sources.length, 1);
+  assert.ok(inFlightDuringSearch);
+  assert.equal(inFlightDuringSearch.stage, "searching");
+  assert.deepEqual(events.map((e) => e.stage), ["preparing", "searching", "searching", "indexing"]);
+  assert.ok(events.some((e) => e.detail === "Fetched 2/2 candidate pages"));
+});
+
+test("web_fetch emits browser-fallback stage before invoking local browser", async () => {
+  const tracker = createActivityTracker();
+  let stageWhenBrowserCalled = "";
+  const provider = createFetchProvider({ enableBrowserFetch: true }, {
+    activity: tracker,
+    runScript: async () => ({
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify({ ok: true, url: "https://spa.example", status: 200, via: "direct", content: "hi" }),
+    }),
+    browserFetch: async () => {
+      stageWhenBrowserCalled = tracker.snapshot().inFlight[0]?.stage || "";
+      return { ok: true, url: "https://spa.example", statusCode: 200, via: "local-browser", content: "# Hydrated SPA\n\nLong enough rendered content for verification." };
+    },
+  });
+
+  const result = await provider.fetch({ url: "https://spa.example" });
+  assert.equal(stageWhenBrowserCalled, "browser-fallback");
+  assert.ok(result.body.content.includes("Hydrated SPA"));
+});

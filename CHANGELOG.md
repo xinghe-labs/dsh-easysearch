@@ -5,6 +5,14 @@ All notable changes to `dsh-easysearch` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9] - 2026-12-08
+
+### Added
+- **Modular frontend architecture (`client-src/`) + zero-dependency deterministic builder (`scripts/build-client.mjs`)**: split the monolithic `client.js` into 13 focused ES modules under `client-src/` (`constants`, `i18n`, `styles`, `api`, `config`, `react-runtime`, `index`, and 6 component modules) while continuing to ship a zero-build single-file `client.js` runtime artifact. Added `npm run build:client`, `npm run check:client`, and drift/tarball-leak gates in `scripts/verify-package.mjs`, `scripts/release-bump.mjs`, and GitHub Actions CI.
+- **Right-Sidebar Active Session Auto-Follow**: `EasySearchActivityPanel` now receives the host `sessionId` from `sidebar.right.pane.tab` (`scope: "session"`), automatically selects and follows the active chat session (`Current session (<id>)`), and renders a one-click **Follow active** snap-back chip when manually switched to `All sessions` or another session.
+- **Live in-flight progress for `deep_research` & local-browser SPA fallback**: added `activity.update(runId, { stage, detail, progress })` (secret-redacted, stripped cleanly on completion), stderr line streaming (`onStderrLine`) in `src/runner.js`, phased progress (`preparing` → `searching` → `indexing`) + `browser-fallback` stage emission in `src/providers.js` (also forwarding to future host `exec.onProgress`), and adaptive 1s polling + live progress bars in the Activity panel.
+- **Direct frontend unit tests & real headless browser SPA tests**: added `tests/client.test.mjs` (importing `client-src/` ES modules directly with a zero-dependency mock React runtime) and `tests/browser-live.test.mjs` (covering Linux root `uid=0` & container `--no-sandbox --disable-dev-shm-usage`, SSRF guards, real local Chrome/Chromium JS-hydrated SPA rendering, and opt-in live `fetchWithLocalBrowser`).
+
 ## [0.1.8] - 2026-12-08
 
 ### Added

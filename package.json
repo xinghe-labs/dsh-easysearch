@@ -1,6 +1,6 @@
 {
   "name": "dsh-easysearch",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "DeepSeek Harness (DSH) native plugin powered by easy-websearch — zero-key multi-engine RRF web search, code-preserving web fetch, and deep research.",
   "license": "MIT",
   "author": "xinghe-labs",
@@ -70,7 +70,9 @@
     "zero-config"
   ],
   "scripts": {
-    "test": "node --test tests/plugin.test.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "check:client": "node scripts/build-client.mjs --check",
+    "test": "node --test tests/plugin.test.mjs tests/client.test.mjs tests/browser-live.test.mjs",
     "verify:pkg": "node scripts/verify-package.mjs"
   }
 }

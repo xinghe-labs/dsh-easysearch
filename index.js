@@ -59,9 +59,9 @@ export const inject = ["web"];
 const PKG_VERSION = (() => {
   try {
     const pkgPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "package.json");
-    return JSON.parse(fs.readFileSync(pkgPath, "utf8")).version || "0.1.8";
+    return JSON.parse(fs.readFileSync(pkgPath, "utf8")).version || "0.1.9";
   } catch {
-    return "0.1.8";
+    return "0.1.9";
   }
 })();
 

@@ -17,9 +17,9 @@ English | [简体中文](README.zh-CN.md)
   - **Optional local Chrome/Edge/Chromium/Brave SPA fetch fallback**: opt-in `enableBrowserFetch` + explicit `browserPath` fallback across Windows, macOS, and Linux (including container `--no-sandbox` handling) with SSRF guard and `slimHtml` extraction.
   - **DSH Credentials Center** integration for optional API keys (never echoed to the browser; priority: Credentials Center → Environment).
   - **Engine Health Doctor, Live Fetch Test, Redacted Diagnostics Export, in-process LRU search cache, and SemVer version update check**: direct engine hits are distinguished from fallbacks; one-click **Export diagnostics** copies & downloads a secret-redacted JSON bundle for troubleshooting.
-  - **Slash commands** (`/easy-search-engine`, `/easy-search`), bilingual dynamic `systemPrompt` (`promptLang`), and a **persistent Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with disk-backed history, session filtering, failed-engine badges, one-click **Re-run**, visibility-aware polling, per-engine success-rate/latency leaderboard, and cache-hit badges.
+  - **Slash commands** (`/easy-search-engine`, `/easy-search`), bilingual dynamic `systemPrompt` (`promptLang`), and a **persistent Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with active-session auto-follow, live in-flight `deep_research` / browser-fallback progress bars, disk-backed history, session filtering, failed-engine badges, one-click **Re-run**, adaptive visibility-aware polling, per-engine success-rate/latency leaderboard, and cache-hit badges.
 - **Non-invasive adoption & safe recovery**: adopts `web.searchProvider` / `fetchProvider` at runtime only when still at DSH factory defaults (yielding to other third-party search plugins), leaves no dangling static `web` patch, and ships a standalone `npx dsh-easysearch-restore` CLI.
-- **Pure ESM, zero build step**: depends only on `easy-websearch` (which itself has zero dependencies).
+- **Pure ESM, modular source, zero runtime build step**: depends only on `easy-websearch` (which itself has zero dependencies); authored in modular `client-src/` ES modules and deterministically assembled into zero-build `client.js` (`npm run build:client` / `npm run check:client`).
 
 ---
 

@@ -373,6 +373,11 @@ export function createFetchProvider(
         const normalized = normalizeFetchResult(payload, url);
         // A near-empty body means the primary chain returned a shell/stub page.
         if (browserEnabled && fetchBodyText(normalized.body.content).length < NEAR_EMPTY_BODY_CHARS) {
+          emitRunProgress(null, activity, runId, {
+            stage: "browser-fallback",
+            detail: "Rendering SPA via local headless browser",
+            via: "local-browser",
+          });
           const browserResult = await tryBrowserFetch(browserFetch, url, browserOpts);
           if (browserResult) return acceptBrowserResult(browserResult);
         }
@@ -393,6 +398,11 @@ export function createFetchProvider(
         return normalized;
       } catch (err) {
         if (browserEnabled && !BROWSER_FALLBACK_SKIP_CODES.has(String(err?.code || ""))) {
+          emitRunProgress(null, activity, runId, {
+            stage: "browser-fallback",
+            detail: "Rendering SPA via local headless browser",
+            via: "local-browser",
+          });
           const browserResult = await tryBrowserFetch(browserFetch, url, browserOpts);
           if (browserResult) return acceptBrowserResult(browserResult);
         }
@@ -401,6 +411,28 @@ export function createFetchProvider(
       }
     },
   };
+}
+
+function emitRunProgress(exec, activity, runId, patch) {
+  if (activity && runId && typeof activity.update === "function") {
+    try {
+      activity.update(runId, patch);
+    } catch {
+      // Activity progress updates are advisory only.
+    }
+  }
+  const hook = typeof exec?.onProgress === "function"
+    ? exec.onProgress
+    : typeof exec?.reportProgress === "function"
+      ? exec.reportProgress
+      : null;
+  if (hook) {
+    try {
+      hook(patch);
+    } catch {
+      // Never let a host progress listener break tool execution.
+    }
+  }
 }
 
 function pushCsvSites(cliArgs, flag, csv) {
@@ -590,18 +622,44 @@ export function createDeepResearchTool(
       pushCsvSites(cliArgs, "--exclude-site", excludeMerged);
 
       const extraEnv = typeof getExtraEnv === "function" ? await getExtraEnv() : {};
-      const runId = activity ? activity.begin({ kind: "research", target: question }) : null;
+      const runId = activity
+        ? activity.begin({
+          kind: "research",
+          target: question,
+          stage: "preparing",
+          detail: `${maxSearches} searches · ${Number.isFinite(maxFetches) ? Math.trunc(maxFetches) : 6} fetches`,
+          progress: { completed: 0, total: 3 },
+        })
+        : null;
+      emitRunProgress(exec, null, null, {
+        stage: "preparing",
+        detail: `${maxSearches} searches · ${Number.isFinite(maxFetches) ? Math.trunc(maxFetches) : 6} fetches`,
+        progress: { completed: 0, total: 3 },
+      });
       try {
+        emitRunProgress(exec, activity, runId, {
+          stage: "searching",
+          detail: args?.queries ? `sub-queries: ${String(args.queries).trim()}` : question,
+          progress: { completed: 1, total: 3 },
+        });
         const { code, stdout, stderr } = await runScript("research.mjs", cliArgs, {
           signal: exec?.signal,
           timeoutMs: 115_000,
           env: buildChildEnv(cfg, extraEnv),
+          onStderrLine: (line) => {
+            emitRunProgress(exec, activity, runId, {
+              stage: "searching",
+              detail: line,
+              progress: { completed: 1, total: 3 },
+            });
+          },
         });
         const payload = filterResearchPayloadByExcludedSites(
           parseJsonOutput(stdout, stderr, code, "research"),
           excludeMerged,
         );
         const normalized = normalizeResearchResult(payload, question);
+        let indexedCount = 0;
         for (const round of Array.isArray(payload?.evidence) ? payload.evidence : []) {
           for (const hit of Array.isArray(round?.results) ? round.results : []) {
             if (!hit || typeof hit.url !== "string" || !hit.url.trim()) continue;
@@ -610,6 +668,7 @@ export function createDeepResearchTool(
             const hasSnippet = typeof hit.snippet === "string" && hit.snippet.trim().length > 0;
             if (!hasExcerpt && !(hit.fetched && hasSnippet)) continue;
             const url = hit.url.trim();
+            indexedCount += 1;
             safeUpsert(researchStore, {
               url,
               title: typeof hit.title === "string" && hit.title.trim() ? hit.title.trim() : url,
@@ -619,6 +678,11 @@ export function createDeepResearchTool(
             });
           }
         }
+        emitRunProgress(exec, activity, runId, {
+          stage: "indexing",
+          detail: `${normalized.sources.length} sources · ${indexedCount} cached`,
+          progress: { completed: 2, total: 3 },
+        });
         if (activity && runId) {
           activity.finish(runId, {
             resultCount: normalized.sources.length,

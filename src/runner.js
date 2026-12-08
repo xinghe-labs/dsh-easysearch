@@ -228,12 +228,13 @@ export function unwrapUntrustedFence(text) {
   return raw;
 }
 
-/** Execute an easy-websearch script with AbortSignal and wall-clock timeout. */
+/** Execute an easy-websearch script with AbortSignal, wall-clock timeout, and optional stderr line streaming. */
 export function runEasyWebsearchScript(scriptName, args, {
   signal,
   timeoutMs = 90_000,
   env = process.env,
   resolvePath,
+  onStderrLine,
   maxStdoutBytes = 4 * 1024 * 1024,
   maxStderrBytes = 256 * 1024,
 } = {}) {
@@ -260,10 +261,22 @@ export function runEasyWebsearchScript(scriptName, args, {
 
     let stdout = "";
     let stderr = "";
+    let stderrLineBuf = "";
     let stdoutBytes = 0;
     let stderrBytes = 0;
     let settled = false;
     let timedOut = false;
+
+    const emitStderrLine = (rawLine) => {
+      if (typeof onStderrLine !== "function") return;
+      const clean = redactSensitiveText(String(rawLine || "").trim());
+      if (!clean) return;
+      try {
+        onStderrLine(clean);
+      } catch {
+        // Progress observer errors must never abort the child run.
+      }
+    };
 
     const finish = (fn, value) => {
       if (settled) return;
@@ -315,6 +328,12 @@ export function runEasyWebsearchScript(scriptName, args, {
     });
     child.stderr.on("data", (chunk) => {
       if (settled) return;
+      if (typeof onStderrLine === "function") {
+        stderrLineBuf += chunk;
+        const parts = stderrLineBuf.split(/\r?\n/);
+        stderrLineBuf = parts.pop() || "";
+        for (const line of parts) emitStderrLine(line);
+      }
       const remaining = maxStderrBytes - stderrBytes;
       if (remaining <= 0) return;
       const chunkBytes = Buffer.byteLength(chunk, "utf8");
@@ -336,6 +355,10 @@ export function runEasyWebsearchScript(scriptName, args, {
     });
 
     child.on("close", (code) => {
+      if (stderrLineBuf) {
+        emitStderrLine(stderrLineBuf);
+        stderrLineBuf = "";
+      }
       if (timedOut) {
         finish(reject, makeCodedError(
           `easy-websearch (${scriptName}) timed out after ${Math.round(timeoutMs / 1000)}s`,

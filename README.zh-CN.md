@@ -17,9 +17,9 @@
   - **可选本机 Chrome/Edge/Chromium/Brave 无头渲染兜底**：覆盖 Windows / macOS / Linux（支持容器环境 `--no-sandbox`），按需开启 `enableBrowserFetch` + 显式 `browserPath`，带 SSRF 防护与 `slimHtml` 正文提取。
   - 接入 **DSH 凭据中心**：安全保存/清除可选引擎 API Key（永不回传明文；优先级：凭据中心 → 环境变量）。
   - 内置 **Doctor 引擎体检、实时抓取实测、一键导出脱敏诊断包、进程内 LRU 搜索缓存与 SemVer 版本更新检查**：明确区分指定引擎直连命中与回退成功；一键导出脱敏 JSON 便于排查代理与网络问题。
-  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）、双语动态 `systemPrompt`（`promptLang`）与 **持久化右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），活动记录自动落盘不丢、支持会话筛选、失败引擎徽章、一键**重跑**、不可见暂停轮询、引擎成功率/平均耗时排行榜与缓存命中标记。
+  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）、双语动态 `systemPrompt`（`promptLang`）与 **持久化右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），自动跟随当前对话会话、实时展示 `deep_research` / 浏览器兜底阶段进度条、活动记录自动落盘不丢、支持会话筛选与一键回切、失败引擎徽章、一键**重跑**、自适应可见性轮询、引擎成功率/平均耗时排行榜与缓存命中标记。
 - **非侵入式接管与安全恢复**：仅当 `web` 仍为 DSH 出厂默认时运行时自动接管（不覆写其他第三方搜索插件，不留静态 `web` 悬空补丁），并内置独立恢复命令 `npx dsh-easysearch-restore`。
-- **纯 ESM 免构建**：只依赖 `easy-websearch`（0 传递依赖），安装即用。
+- **纯 ESM 模块化源码，运行时免构建**：只依赖 `easy-websearch`（0 传递依赖）；前端以模块化 `client-src/` 编写并经零依赖脚本确定性生成单文件 `client.js`（`npm run build:client` / `npm run check:client`），安装即用。
 
 ---
 

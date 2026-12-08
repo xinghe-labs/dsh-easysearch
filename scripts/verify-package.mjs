@@ -24,6 +24,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildClientSource, CLIENT_MODULES } from "./build-client.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -60,7 +61,7 @@ const REQUIRED_TARBALL_FILES = [
 ];
 
 /** Repository-only paths that must never reach the tarball. */
-const FORBIDDEN_TARBALL_DIRS = ["tests/", ".github/", "scripts/", "node_modules/", "docs/"];
+const FORBIDDEN_TARBALL_DIRS = ["tests/", ".github/", "scripts/", "node_modules/", "docs/", "client-src/"];
 const FORBIDDEN_TARBALL_FILES = ["market-index.json"];
 const FORBIDDEN_TARBALL_EXTENSIONS = [".log", ".tgz", ".tgz.tmp"];
 
@@ -605,6 +606,13 @@ function verifyClientHygiene() {
     return;
   }
   record("ok", "client.js is readable");
+
+  check("client.js: matches deterministic build from client-src/", () => {
+    const built = buildClientSource(root);
+    const normalized = source.replace(/\r\n/g, "\n");
+    expect(normalized === built, "client.js is out of sync with client-src/ (run `node scripts/build-client.mjs`)");
+    return `${CLIENT_MODULES.length} source modules`;
+  });
 
   check("client.js: en and zh string tables declare identical keys", () => {
     const enKeys = extractObjectKeys(extractObjectLiteral(source, "en"));

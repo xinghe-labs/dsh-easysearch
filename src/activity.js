@@ -111,6 +111,18 @@ function sanitizeEngines(engines) {
   return out;
 }
 
+function normalizeProgress(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const total = Number(raw.total);
+  const completed = Number(raw.completed);
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const safeTotal = Math.max(1, Math.trunc(total));
+  const safeCompleted = Number.isFinite(completed)
+    ? Math.min(Math.max(Math.trunc(completed), 0), safeTotal)
+    : 0;
+  return { completed: safeCompleted, total: safeTotal };
+}
+
 /** Create an isolated activity tracker instance (one per plugin apply or test). */
 export function createActivityTracker({ filePath = "" } = {}) {
   const storePath = typeof filePath === "string" && filePath.trim() ? filePath.trim() : "";
@@ -209,13 +221,39 @@ export function createActivityTracker({ filePath = "" } = {}) {
       resultCount: 0,
       engines: sanitizeEngines(meta.engines),
       enginesFailed: [],
-      via: "",
+      via: meta.via ? truncateCodePoints(String(meta.via), 60) : "",
+      stage: meta.stage ? truncateCodePoints(String(meta.stage), 40) : "",
+      detail: meta.detail ? truncateCodePoints(redactSensitiveText(meta.detail), 180) : "",
+      progress: normalizeProgress(meta.progress),
       quality: "",
       error: "",
       sources: [],
     };
     inFlight.set(id, run);
     return id;
+  }
+
+  /** Update live stage/detail/progress on an active in-flight run. */
+  function update(id, patch = {}) {
+    loadPersisted();
+    const run = inFlight.get(id);
+    if (!run || !patch || typeof patch !== "object") return null;
+    if (patch.stage !== undefined) {
+      run.stage = truncateCodePoints(String(patch.stage || "").trim(), 40);
+    }
+    if (patch.detail !== undefined) {
+      run.detail = truncateCodePoints(redactSensitiveText(patch.detail || ""), 180);
+    }
+    if (patch.progress !== undefined) {
+      run.progress = normalizeProgress(patch.progress);
+    }
+    if (patch.via !== undefined) {
+      run.via = truncateCodePoints(String(patch.via || "").trim(), 60);
+    }
+    if (Array.isArray(patch.engines)) {
+      run.engines = sanitizeEngines(patch.engines);
+    }
+    return { ...run, durationMs: Math.max(0, Date.now() - run.startedAt) };
   }
 
   function complete(id, outcome = {}) {
@@ -225,8 +263,9 @@ export function createActivityTracker({ filePath = "" } = {}) {
     inFlight.delete(id);
     const now = Date.now();
     const status = outcome.status === "aborted" || outcome.status === "error" ? outcome.status : "ok";
+    const { stage: _stage, detail: _detail, progress: _progress, ...baseRun } = run;
     const finished = {
-      ...run,
+      ...baseRun,
       status,
       finishedAt: now,
       durationMs: Math.max(0, now - run.startedAt),
@@ -345,6 +384,7 @@ export function createActivityTracker({ filePath = "" } = {}) {
 
   return {
     begin,
+    update,
     finish,
     fail,
     snapshot,

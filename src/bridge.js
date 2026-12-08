@@ -184,7 +184,7 @@ export function compareSemver(a, b) {
  * Create the exact-route definitions registered on `ctx.webServer`.
  */
 export function createBridgeRoutes({
-  version = "0.1.8",
+  version = "0.1.9",
   rawConfig = {},
   web = null,
   getSettings = () => null,
