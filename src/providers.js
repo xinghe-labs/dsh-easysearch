@@ -92,6 +92,36 @@ function filterPayloadByExcludedSites(payload, excludeCsv) {
   return { ...payload, results: filtered };
 }
 
+/**
+ * Enforce `excludeSites` locally on `deep_research` payloads so excluded domains
+ * never enter either the returned evidence summary or the local research cache.
+ */
+function filterResearchPayloadByExcludedSites(payload, excludeCsv) {
+  if (!payload || typeof payload !== "object") return payload;
+  const domains = parseExcludedDomains(excludeCsv);
+  if (domains.length === 0) return payload;
+  let changed = false;
+  let nextEvidence = payload.evidence;
+  if (Array.isArray(payload.evidence)) {
+    nextEvidence = payload.evidence.map((round) => {
+      if (!round || typeof round !== "object" || !Array.isArray(round.results)) return round;
+      const filtered = round.results.filter((row) => !isUrlExcluded(row?.url, domains));
+      if (filtered.length === round.results.length) return round;
+      changed = true;
+      return { ...round, results: filtered };
+    });
+  }
+  let nextSources = payload.sources;
+  if (Array.isArray(payload.sources)) {
+    const filteredSources = payload.sources.filter((row) => !isUrlExcluded(row?.url, domains));
+    if (filteredSources.length !== payload.sources.length) {
+      changed = true;
+      nextSources = filteredSources;
+    }
+  }
+  return changed ? { ...payload, evidence: nextEvidence, sources: nextSources } : payload;
+}
+
 function buildSearchCacheKey(parts) {
   return JSON.stringify(parts);
 }
@@ -195,9 +225,11 @@ export function createSearchProvider(
           const engines = Array.isArray(payload?.engines_used)
             ? payload.engines_used
             : [...new Set((payload?.results || []).flatMap((r) => (Array.isArray(r?.engines) ? r.engines : [])))];
+          const enginesFailed = Array.isArray(payload?.engines_failed) ? payload.engines_failed : [];
           activity.finish(runId, {
             resultCount: normalized.sources.length,
             engines,
+            enginesFailed,
             sources: normalized.sources,
           });
         }
@@ -553,8 +585,9 @@ export function createDeepResearchTool(
       if (args?.since) cliArgs.push("--since", escapeLeadingDash(args.since));
       if (cfg.engines) cliArgs.push("--engine", escapeLeadingDash(cfg.engines));
       if (cfg.direct) cliArgs.push("--direct");
+      const excludeMerged = mergeCsvLists(cfg.excludeSites, args?.exclude_site);
       pushCsvSites(cliArgs, "--site", args?.site);
-      pushCsvSites(cliArgs, "--exclude-site", mergeCsvLists(cfg.excludeSites, args?.exclude_site));
+      pushCsvSites(cliArgs, "--exclude-site", excludeMerged);
 
       const extraEnv = typeof getExtraEnv === "function" ? await getExtraEnv() : {};
       const runId = activity ? activity.begin({ kind: "research", target: question }) : null;
@@ -564,7 +597,10 @@ export function createDeepResearchTool(
           timeoutMs: 115_000,
           env: buildChildEnv(cfg, extraEnv),
         });
-        const payload = parseJsonOutput(stdout, stderr, code, "research");
+        const payload = filterResearchPayloadByExcludedSites(
+          parseJsonOutput(stdout, stderr, code, "research"),
+          excludeMerged,
+        );
         const normalized = normalizeResearchResult(payload, question);
         for (const round of Array.isArray(payload?.evidence) ? payload.evidence : []) {
           for (const hit of Array.isArray(round?.results) ? round.results : []) {
@@ -810,9 +846,11 @@ export function createAdvancedSearchTool(
           cache.set(cacheKey, normalized, cfg.cacheTtlSec);
         }
         if (activity && runId) {
+          const enginesFailed = Array.isArray(payload?.engines_failed) ? payload.engines_failed : [];
           activity.finish(runId, {
             resultCount: normalized.sources.length,
             engines: normalized.enginesUsed,
+            enginesFailed,
             sources: normalized.sources,
           });
         }
@@ -1028,9 +1066,11 @@ export function createDomainSearchTool(
           cache.set(cacheKey, normalized, cfg.cacheTtlSec);
         }
         if (activity && runId) {
+          const enginesFailed = Array.isArray(payload?.engines_failed) ? payload.engines_failed : [];
           activity.finish(runId, {
             resultCount: normalized.sources.length,
             engines: normalized.enginesUsed,
+            enginesFailed,
             sources: normalized.sources,
           });
         }

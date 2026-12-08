@@ -367,6 +367,24 @@
         tabActivity: "Activity & Cache",
         cachePanelTitle: "Search cache",
         cachePanelHint: "In-process search result cache shared by every tool.",
+        presetsLabel: "Quick presets",
+        presetBalanced: "Balanced Auto",
+        presetCnResearch: "CN Research",
+        presetEnDev: "EN Dev",
+        presetFastDirect: "Fast Direct",
+        openEnginesTab: "Open Engine Matrix →",
+        researchCachePreview: "Preview",
+        researchCacheHidePreview: "Hide",
+        researchCacheDelete: "Delete",
+        researchCacheDeleteFailed: "Could not delete this cached page.",
+        diagExport: "Export diagnostics",
+        diagExporting: "Exporting…",
+        diagExported: "Diagnostics copied & downloaded (redacted).",
+        diagExportCopied: "Diagnostics copied to clipboard (redacted).",
+        diagExportFailed: "Could not export diagnostics.",
+        activityRerun: "Re-run",
+        activityRerunning: "Running…",
+        activityFailedEngines: "Failed",
       };
 
       const zh = {
@@ -628,6 +646,24 @@
         tabActivity: "活动与缓存",
         cachePanelTitle: "搜索缓存",
         cachePanelHint: "所有工具共享的进程内搜索结果缓存。",
+        presetsLabel: "场景预设",
+        presetBalanced: "均衡自动",
+        presetCnResearch: "中文科研",
+        presetEnDev: "英文开发",
+        presetFastDirect: "极速直连",
+        openEnginesTab: "前往引擎矩阵 →",
+        researchCachePreview: "预览",
+        researchCacheHidePreview: "收起",
+        researchCacheDelete: "删除",
+        researchCacheDeleteFailed: "删除缓存页面失败。",
+        diagExport: "导出脱敏诊断",
+        diagExporting: "导出中…",
+        diagExported: "已复制并下载脱敏诊断 JSON。",
+        diagExportCopied: "已复制脱敏诊断 JSON 到剪贴板。",
+        diagExportFailed: "导出诊断信息失败。",
+        activityRerun: "重跑",
+        activityRerunning: "执行中…",
+        activityFailedEngines: "失败引擎",
       };
 
       const ERROR_LABEL = {
@@ -1046,7 +1082,11 @@
 }
 .dsh-es-cache-search { display: flex; align-items: center; gap: 8px; }
 .dsh-es-cache-search .dsh-es-input { flex: 1 1 auto; }
-.dsh-es-cache-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.dsh-es-cache-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 360px; overflow: auto; }
+.dsh-es-cache-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dsh-es-cache-item-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.dsh-es-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--dsh-es-border); }
+.dsh-es-presets-label { color: var(--dsh-es-faint); font-size: 12px; font-weight: 600; margin-right: 4px; }
 .dsh-es-sidebar-entry { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 600px) {
   .dsh-es-cred-row { grid-template-columns: 1fr; }
@@ -1568,8 +1608,17 @@
           const url = firstString(item, ["url", "href", "link"]);
           const title = firstString(item, ["title", "name", "heading"]) || url;
           const snippet = firstString(item, ["snippet", "summary", "excerpt", "description"]);
+          const contentPreview = firstString(item, ["contentPreview", "content", "markdown"]);
+          const via = firstString(item, ["via", "kind"]);
           if (!title && !url) continue;
-          pages.push({ key: url || `${title}#${index}`, title: title || url, url, snippet });
+          pages.push({
+            key: url || `${title}#${index}`,
+            title: title || url,
+            url,
+            snippet,
+            contentPreview,
+            via,
+          });
         }
         return pages;
       }
@@ -1868,7 +1917,7 @@
         );
       }
 
-      const FALLBACK_VERSION = "v0.1.7";
+      const FALLBACK_VERSION = "v0.1.8";
 
       function versionLabel(value) {
         const text = String(value ?? "").trim();
@@ -2478,6 +2527,9 @@
         const cacheQueryState = useState("");
         const cacheFirstQueryState = useState(true);
         const cacheRequestState = useState({ seq: 0 });
+        const cacheExpandedState = useState({});
+        const cacheDeletingState = useState("");
+        const exportState = useState({ running: false, kind: "idle", message: "" });
 
         const doc = docState[0];
         const setDoc = typeof docState[1] === "function" ? docState[1] : noop;
@@ -2502,6 +2554,12 @@
         const cacheFirstQuery = Boolean(cacheFirstQueryState[0]);
         const setCacheFirstQuery = typeof cacheFirstQueryState[1] === "function" ? cacheFirstQueryState[1] : noop;
         const cacheRequestRef = cacheRequestState[0] || { seq: 0 };
+        const cacheExpanded = cacheExpandedState[0] || {};
+        const setCacheExpanded = typeof cacheExpandedState[1] === "function" ? cacheExpandedState[1] : noop;
+        const cacheDeleting = String(cacheDeletingState[0] || "");
+        const setCacheDeleting = typeof cacheDeletingState[1] === "function" ? cacheDeletingState[1] : noop;
+        const exportStatus = exportState[0] || { running: false, kind: "idle", message: "" };
+        const setExportStatus = typeof exportState[1] === "function" ? exportState[1] : noop;
 
         const runDoctorCheck = async () => {
           if (doc.running) return;
@@ -2609,6 +2667,62 @@
           } else {
             setFetchRes({ running: false, result: null, error: (res && res.error) || t("fetchFailed") });
           }
+        };
+
+        const deleteResearchCachePage = async (url) => {
+          if (!url || cacheDeleting) return;
+          setCacheDeleting(url);
+          const res = await bridgePost("research-cache-delete", { url });
+          setCacheDeleting("");
+          if (res && res.ok) {
+            await loadResearchCache(cacheQuery);
+          } else {
+            setResearchCache((prev) => ({
+              ...prev,
+              error: (res && res.error) || t("researchCacheDeleteFailed"),
+            }));
+          }
+        };
+
+        const exportDiagnostics = async () => {
+          if (exportStatus.running) return;
+          setExportStatus({ running: true, kind: "idle", message: "" });
+          const res = await bridgePost("diagnostics-export", {});
+          if (!res || !res.ok || !res.bundle) {
+            setExportStatus({ running: false, kind: "err", message: (res && res.error) || t("diagExportFailed") });
+            return;
+          }
+          const payload = doc.report ? { ...res.bundle, lastDoctorReport: doc.report } : res.bundle;
+          const text = JSON.stringify(payload, null, 2);
+          let downloaded = false;
+          try {
+            if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              await navigator.clipboard.writeText(text);
+            }
+          } catch {
+            // Clipboard may be restricted; still offer file download below.
+          }
+          try {
+            if (typeof document !== "undefined" && typeof Blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+              const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+              const objUrl = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = objUrl;
+              link.download = "dsh-easysearch-diagnostics.json";
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+              downloaded = true;
+            }
+          } catch {
+            downloaded = false;
+          }
+          setExportStatus({
+            running: false,
+            kind: "ok",
+            message: downloaded ? t("diagExported") : t("diagExportCopied"),
+          });
         };
 
         const clearResearchCache = async () => {
@@ -2770,23 +2884,67 @@
               : h(
                 "ul",
                 { className: "dsh-es-cache-list" },
-                ...researchCache.pages.slice(0, 50).map((page) => h(
-                  "li",
-                  { key: page.key, className: "dsh-es-result-item" },
-                  page.url
-                    ? h(
-                      "a",
-                      {
-                        className: "dsh-es-result-link",
-                        href: page.url,
-                        target: "_blank",
-                        rel: "noreferrer noopener",
-                      },
-                      page.title,
-                    )
-                    : h("span", { className: "dsh-es-result-link" }, page.title),
-                  page.snippet ? h("span", { className: "dsh-es-result-snippet" }, page.snippet) : null,
-                )),
+                ...researchCache.pages.slice(0, 50).map((page) => {
+                  const isExpanded = Boolean(cacheExpanded[page.key]);
+                  const previewText = page.contentPreview || page.snippet;
+                  const isDeleting = cacheDeleting === page.url;
+                  return h(
+                    "li",
+                    { key: page.key, className: "dsh-es-result-item" },
+                    h(
+                      "div",
+                      { className: "dsh-es-cache-item-head" },
+                      page.url
+                        ? h(
+                          "a",
+                          {
+                            className: "dsh-es-result-link",
+                            href: page.url,
+                            target: "_blank",
+                            rel: "noreferrer noopener",
+                          },
+                          page.title,
+                        )
+                        : h("span", { className: "dsh-es-result-link" }, page.title),
+                      h(
+                        "span",
+                        { className: "dsh-es-cache-item-actions" },
+                        page.via ? h("span", { className: "dsh-es-pill" }, page.via) : null,
+                        previewText
+                          ? h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "dsh-es-chip dsh-es-chip--tiny",
+                              "aria-expanded": isExpanded ? "true" : "false",
+                              onClick: () => setCacheExpanded({ ...cacheExpanded, [page.key]: !isExpanded }),
+                            },
+                            isExpanded ? t("researchCacheHidePreview") : t("researchCachePreview"),
+                          )
+                          : null,
+                        page.url
+                          ? h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "dsh-es-chip dsh-es-chip--tiny",
+                              disabled: Boolean(cacheDeleting),
+                              "aria-label": `${t("researchCacheDelete")}: ${page.title}`,
+                              onClick: () => deleteResearchCachePage(page.url),
+                            },
+                            isDeleting ? "…" : t("researchCacheDelete"),
+                          )
+                          : null,
+                      ),
+                    ),
+                    !isExpanded && page.snippet
+                      ? h("span", { className: "dsh-es-result-snippet" }, page.snippet)
+                      : null,
+                    isExpanded && previewText
+                      ? h("pre", { className: "dsh-es-pre" }, previewText)
+                      : null,
+                  );
+                }),
               )
             : h("p", { className: "dsh-es-hint" }, t("loading")),
         );
@@ -2822,7 +2980,29 @@
               }),
               h("span", null, t("doctorClearCooldown")),
             ),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-es-btn dsh-es-btn--ghost dsh-es-btn--sm",
+                disabled: exportStatus.running,
+                onClick: exportDiagnostics,
+              },
+              exportStatus.running ? t("diagExporting") : t("diagExport"),
+            ),
           ),
+          exportStatus.message
+            ? h(
+              "p",
+              {
+                className: exportStatus.kind === "err"
+                  ? "dsh-es-error"
+                  : "dsh-es-update-note dsh-es-update-note--ok",
+                role: exportStatus.kind === "err" ? "alert" : "status",
+              },
+              exportStatus.message,
+            )
+            : null,
           doc.error ? h("p", { className: "dsh-es-error", role: "alert" }, doc.error) : null,
           report
             ? h(
@@ -3026,7 +3206,10 @@
         const filterState = useState("all");
         const sessionState = useState("");
         const requestState = useState({ seq: 0 });
+        const rerunState = useState("");
         const requestRef = requestState[0];
+        const rerunningId = String(rerunState[0] || "");
+        const setRerunningId = typeof rerunState[1] === "function" ? rerunState[1] : noop;
         const data = dataState[0] || {
           loaded: false,
           inFlight: [],
@@ -3074,6 +3257,24 @@
 
         const clearHistory = () => {
           bridgePost("activity-clear", sessionId ? { sessionId } : {}).then(() => refresh());
+        };
+
+        const rerunItem = async (run) => {
+          if (!run || rerunningId) return;
+          const rawTarget = String(run.target || "").trim();
+          if (!rawTarget) return;
+          setRerunningId(run.id);
+          try {
+            if (run.kind === "fetch") {
+              await bridgePost("test-fetch", run.via === "local-browser" ? { url: rawTarget, useBrowser: true } : { url: rawTarget });
+            } else if (run.kind === "search" || run.kind === "test") {
+              const cleaned = rawTarget.replace(/^\[[^\]]+\]\s*/, "").trim();
+              if (cleaned) await bridgePost("test-search", { query: cleaned, fast: true });
+            }
+          } finally {
+            setRerunningId("");
+            refresh();
+          }
         };
 
         // Visibility-aware polling: no background chatter while the tab is hidden,
@@ -3131,6 +3332,9 @@
               : run.status === "aborted"
                 ? t("activityStatusAborted")
                 : t("activityStatusError");
+          const canRerun = run.status !== "running"
+            && (run.kind === "search" || run.kind === "test" || run.kind === "fetch")
+            && Boolean(String(run.target || "").trim());
           return h(
             "article",
             { key: run.id, className: "dsh-es-activity-item" },
@@ -3143,11 +3347,34 @@
                 h("span", { className: "dsh-es-pill" }, run.kind),
                 run.cacheHit === true ? h("span", { className: "dsh-es-pill dsh-es-pill--ok" }, t("cacheHit")) : null,
               ),
-              h("span", { className: badgeClass }, `${statusLabel} · ${run.durationMs || 0}ms`),
+              h(
+                "span",
+                { className: "dsh-es-label-line" },
+                canRerun
+                  ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dsh-es-chip dsh-es-chip--tiny",
+                      disabled: Boolean(rerunningId),
+                      onClick: () => rerunItem(run),
+                    },
+                    rerunningId === run.id ? t("activityRerunning") : t("activityRerun"),
+                  )
+                  : null,
+                h("span", { className: badgeClass }, `${statusLabel} · ${run.durationMs || 0}ms`),
+              ),
             ),
             h("div", { className: "dsh-es-activity-target" }, run.target || run.kind),
             Array.isArray(run.engines) && run.engines.length > 0
               ? h("div", { className: "dsh-es-activity-meta" }, h("span", null, run.engines.join(" · ")))
+              : null,
+            Array.isArray(run.enginesFailed) && run.enginesFailed.length > 0
+              ? h(
+                "div",
+                { className: "dsh-es-activity-meta" },
+                h("span", { className: "dsh-es-pill dsh-es-pill--warn" }, `${t("activityFailedEngines")}: ${run.enginesFailed.join(", ")}`),
+              )
               : null,
             run.via
               ? h("div", { className: "dsh-es-activity-meta" }, h("span", null, `via ${run.via}`))
@@ -3393,6 +3620,7 @@
                   ...(props || {}),
                   mode: active.mode,
                   sharedState,
+                  onOpenEngines: () => setTab("engines"),
                   t,
                 })
                 : h(
@@ -3717,6 +3945,88 @@
           { key: "enableSlashCommands", label: "enableSlashCommands", hint: "enableSlashCommandsHint" },
         ];
 
+        const applyPreset = (patch) => {
+          if (pluginDisabled) return;
+          setEdits({ ...edits, ...patch });
+          setFieldErrors({});
+          setFeedback({ kind: "idle", message: "" });
+        };
+
+        const quickPresetsBar = h(
+          "div",
+          { className: "dsh-es-presets", role: "group", "aria-label": t("presetsLabel") },
+          h("span", { className: "dsh-es-presets-label" }, t("presetsLabel")),
+          ...[
+            {
+              id: "balanced",
+              label: t("presetBalanced"),
+              patch: {
+                defaultLang: "auto",
+                promptLang: "auto",
+                fast: false,
+                direct: false,
+                engines: "",
+                excludeSites: "",
+                cacheTtlSec: 60,
+              },
+            },
+            {
+              id: "cn-research",
+              label: t("presetCnResearch"),
+              patch: {
+                defaultLang: "zh",
+                promptLang: "zh",
+                fast: false,
+                direct: false,
+                engines: "",
+                excludeSites: "csdn.net,baijiahao.baidu.com,jianshu.com",
+                cacheTtlSec: 60,
+                enableDeepResearch: true,
+                enableDomainSearch: true,
+                enableCacheSearch: true,
+              },
+            },
+            {
+              id: "en-dev",
+              label: t("presetEnDev"),
+              patch: {
+                defaultLang: "en",
+                promptLang: "en",
+                fast: false,
+                direct: false,
+                engines: "ddg,bing,github,examcp,context7,deepwiki",
+                excludeSites: "",
+                cacheTtlSec: 60,
+                enableAdvancedSearch: true,
+                enableDomainSearch: true,
+              },
+            },
+            {
+              id: "fast-direct",
+              label: t("presetFastDirect"),
+              patch: {
+                defaultLang: "auto",
+                promptLang: "auto",
+                fast: true,
+                direct: true,
+                engines: "",
+                excludeSites: "",
+                cacheTtlSec: 120,
+              },
+            },
+          ].map((preset) => h(
+            "button",
+            {
+              key: preset.id,
+              type: "button",
+              className: "dsh-es-chip",
+              disabled: pluginDisabled,
+              onClick: () => applyPreset(preset.patch),
+            },
+            preset.label,
+          )),
+        );
+
         const langId = fieldId(mode, "defaultLang");
         const promptLangId = fieldId(mode, "promptLang");
         const prefsCard = h(
@@ -3727,6 +4037,7 @@
             title: t("prefsTitle"),
             hint: t("prefsHint"),
           },
+          quickPresetsBar,
           h(
             FieldRow,
             {
@@ -3971,6 +4282,18 @@
                   },
                   preset.label,
                 )),
+                mode === "panel" && typeof props.onOpenEngines === "function"
+                  ? h(
+                    "button",
+                    {
+                      key: "open-matrix",
+                      type: "button",
+                      className: "dsh-es-chip",
+                      onClick: props.onOpenEngines,
+                    },
+                    t("openEnginesTab"),
+                  )
+                  : null,
               ),
             ),
           ),
@@ -4180,7 +4503,7 @@
 
         const showWebPrefs = mode === "section" || mode === "bundle" || mode === "panel";
         const showAdvanced = showWebPrefs || mode === "engines";
-        const showMatrix = mode === "section" || mode === "panel" || mode === "engines";
+        const showMatrix = mode === "section" || mode === "engines";
         const showActionBar = mode !== "diagnostics";
 
         return h(

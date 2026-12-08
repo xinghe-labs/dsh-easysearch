@@ -3,8 +3,16 @@
  * session & turn correlation for the DSH right-sidebar Activity panel.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import fs from "node:fs";
+import path from "node:path";
+import { dshHomeDir } from "./restore.js";
 import { redactSensitiveText } from "./runner.js";
 import { truncateCodePoints } from "./safe-text.js";
+
+/** Default on-disk location for persisted activity history. */
+export function defaultActivityStorePath(env = process.env) {
+  return path.join(dshHomeDir(env), "cache", "dsh-easysearch", "activity.json");
+}
 
 export const ACTIVITY_LIMITS = Object.freeze({
   HISTORY_MAX: 50,
@@ -61,6 +69,20 @@ function accumulateEngineTotals(store, run) {
   }
 }
 
+/** Decrement per-engine counters when removing completed runs from a cleared session. */
+function subtractEngineTotals(store, run) {
+  if (!Array.isArray(run?.engines)) return;
+  for (const engine of run.engines) {
+    const agg = store.get(engine);
+    if (!agg) continue;
+    agg.total = Math.max(0, agg.total - 1);
+    if (run.status === "ok") agg.ok = Math.max(0, agg.ok - 1);
+    else agg.error = Math.max(0, agg.error - 1);
+    agg.totalDurationMs = Math.max(0, agg.totalDurationMs - (Number(run.durationMs) || 0));
+    if (agg.total === 0) store.delete(engine);
+  }
+}
+
 /** Shape raw engine aggregates for the Activity panel, best engines first. */
 function toEngineStats(aggregates) {
   return aggregates
@@ -90,7 +112,9 @@ function sanitizeEngines(engines) {
 }
 
 /** Create an isolated activity tracker instance (one per plugin apply or test). */
-export function createActivityTracker() {
+export function createActivityTracker({ filePath = "" } = {}) {
+  const storePath = typeof filePath === "string" && filePath.trim() ? filePath.trim() : "";
+  let loaded = !storePath;
   let seq = 0;
   const inFlight = new Map();
   const history = [];
@@ -105,7 +129,68 @@ export function createActivityTracker() {
     totalDurationMs: 0,
   };
 
+  function loadPersisted() {
+    if (loaded) return;
+    loaded = true;
+    if (!storePath) return;
+    let parsed = null;
+    try {
+      parsed = JSON.parse(fs.readFileSync(storePath, "utf8").replace(/^\uFEFF/, ""));
+    } catch {
+      return;
+    }
+    const items = Array.isArray(parsed?.history) ? parsed.history : Array.isArray(parsed) ? parsed : [];
+    for (const raw of items.slice(0, ACTIVITY_LIMITS.HISTORY_MAX)) {
+      if (!raw || typeof raw !== "object") continue;
+      const status = raw.status === "aborted" || raw.status === "error" ? raw.status : "ok";
+      const entry = {
+        id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : `es-persisted-${++seq}`,
+        kind: truncateCodePoints(String(raw.kind || "search"), 40),
+        target: truncateCodePoints(redactSensitiveText(raw.target || ""), 180),
+        status,
+        sessionId: truncateCodePoints(String(raw.sessionId || ""), 80),
+        turn: Number.isFinite(Number(raw.turn)) ? Math.max(0, Math.trunc(Number(raw.turn))) : 0,
+        startedAt: Number.isFinite(Number(raw.startedAt)) ? Math.trunc(Number(raw.startedAt)) : 0,
+        finishedAt: Number.isFinite(Number(raw.finishedAt)) ? Math.trunc(Number(raw.finishedAt)) : 0,
+        durationMs: Number.isFinite(Number(raw.durationMs)) ? Math.max(0, Math.trunc(Number(raw.durationMs))) : 0,
+        resultCount: Number.isFinite(Number(raw.resultCount)) ? Math.max(0, Math.trunc(Number(raw.resultCount))) : 0,
+        engines: sanitizeEngines(raw.engines),
+        enginesFailed: sanitizeEngines(raw.enginesFailed),
+        via: raw.via ? truncateCodePoints(String(raw.via), 60) : "",
+        quality: raw.quality ? truncateCodePoints(String(raw.quality), 40) : "",
+        cacheHit: Boolean(raw.cacheHit),
+        error: raw.error ? truncateCodePoints(redactSensitiveText(raw.error), 220) : "",
+        sources: sanitizeSources(raw.sources),
+      };
+      history.push(entry);
+      totals.total += 1;
+      totals[status] += 1;
+      if (entry.cacheHit) totals.cacheHits += 1;
+      totals.totalDurationMs += entry.durationMs;
+      accumulateEngineTotals(engineTotals, entry);
+    }
+  }
+
+  function persistHistory() {
+    if (!storePath) return;
+    const payload = JSON.stringify({ history: history.slice(0, ACTIVITY_LIMITS.HISTORY_MAX) });
+    try {
+      fs.mkdirSync(path.dirname(storePath), { recursive: true });
+      const tmp = `${storePath}.${process.pid}.${Date.now()}.tmp`;
+      try {
+        fs.writeFileSync(tmp, payload, "utf8");
+        fs.renameSync(tmp, storePath);
+      } catch {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
+        fs.writeFileSync(storePath, payload, "utf8");
+      }
+    } catch {
+      // Activity persistence is advisory only; never fail a live request.
+    }
+  }
+
   function begin(meta = {}) {
+    loadPersisted();
     const scope = currentToolScope();
     seq += 1;
     const id = `es-${Date.now().toString(36)}-${seq}`;
@@ -123,6 +208,7 @@ export function createActivityTracker() {
       durationMs: 0,
       resultCount: 0,
       engines: sanitizeEngines(meta.engines),
+      enginesFailed: [],
       via: "",
       quality: "",
       error: "",
@@ -133,6 +219,7 @@ export function createActivityTracker() {
   }
 
   function complete(id, outcome = {}) {
+    loadPersisted();
     const run = inFlight.get(id);
     if (!run) return null;
     inFlight.delete(id);
@@ -145,6 +232,7 @@ export function createActivityTracker() {
       durationMs: Math.max(0, now - run.startedAt),
       resultCount: Number.isFinite(Number(outcome.resultCount)) ? Math.max(0, Math.trunc(Number(outcome.resultCount))) : 0,
       engines: outcome.engines ? sanitizeEngines(outcome.engines) : run.engines,
+      enginesFailed: outcome.enginesFailed ? sanitizeEngines(outcome.enginesFailed) : [],
       via: outcome.via ? truncateCodePoints(String(outcome.via), 60) : "",
       quality: outcome.quality ? truncateCodePoints(String(outcome.quality), 40) : "",
       cacheHit: Boolean(outcome.cacheHit),
@@ -160,6 +248,7 @@ export function createActivityTracker() {
     if (history.length > ACTIVITY_LIMITS.HISTORY_MAX) {
       history.length = ACTIVITY_LIMITS.HISTORY_MAX;
     }
+    persistHistory();
     return finished;
   }
 
@@ -175,6 +264,7 @@ export function createActivityTracker() {
   }
 
   function snapshot(sessionId = "") {
+    loadPersisted();
     const filter = String(sessionId || "").trim();
     const match = (item) => !filter || !item.sessionId || item.sessionId === filter;
     const active = [...inFlight.values()]
@@ -220,6 +310,7 @@ export function createActivityTracker() {
   }
 
   function clear(sessionId = "") {
+    loadPersisted();
     const filter = String(sessionId || "").trim();
     if (!filter) {
       history.length = 0;
@@ -231,11 +322,24 @@ export function createActivityTracker() {
       totals.cacheHits = 0;
       totals.totalDurationMs = 0;
       engineTotals.clear();
+      if (storePath) {
+        try { fs.rmSync(storePath, { force: true }); } catch { persistHistory(); }
+      }
       return { cleared: true };
     }
     for (let i = history.length - 1; i >= 0; i -= 1) {
-      if (history[i].sessionId === filter) history.splice(i, 1);
+      if (history[i].sessionId === filter) {
+        const [removed] = history.splice(i, 1);
+        subtractEngineTotals(engineTotals, removed);
+        totals.total = Math.max(0, totals.total - 1);
+        if (removed.status && typeof totals[removed.status] === "number") {
+          totals[removed.status] = Math.max(0, totals[removed.status] - 1);
+        }
+        if (removed.cacheHit) totals.cacheHits = Math.max(0, totals.cacheHits - 1);
+        totals.totalDurationMs = Math.max(0, totals.totalDurationMs - (Number(removed.durationMs) || 0));
+      }
     }
+    persistHistory();
     return { cleared: true };
   }
 

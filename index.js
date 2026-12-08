@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createActivityTracker, withToolScope } from "./src/activity.js";
+import { createActivityTracker, defaultActivityStorePath, withToolScope } from "./src/activity.js";
 import { BRIDGE_PREFIX, createBridgeRoutes } from "./src/bridge.js";
 import { createSearchCache } from "./src/cache.js";
 import { resolveCredentialEnv } from "./src/credentials.js";
@@ -59,9 +59,9 @@ export const inject = ["web"];
 const PKG_VERSION = (() => {
   try {
     const pkgPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "package.json");
-    return JSON.parse(fs.readFileSync(pkgPath, "utf8")).version || "0.1.7";
+    return JSON.parse(fs.readFileSync(pkgPath, "utf8")).version || "0.1.8";
   } catch {
-    return "0.1.7";
+    return "0.1.8";
   }
 })();
 
@@ -313,7 +313,7 @@ export function apply(ctx, config = {}) {
   }
 
   const logger = ctx?.logger ? ctx.logger("dsh-easysearch") : console;
-  const activity = createActivityTracker();
+  const activity = createActivityTracker({ filePath: defaultActivityStorePath() });
   const cache = createSearchCache();
   const researchStore = createResearchStore();
 

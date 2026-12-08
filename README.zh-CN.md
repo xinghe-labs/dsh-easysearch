@@ -10,14 +10,14 @@
 - **可选 `deep_research` 工具**：向 `ctx.tools` 注册多轮拆解、6 小时页面缓存与交叉印证调研工具；可在可视化设置中实时开关，下一轮对话即生效，无需重启。
 - **可选 `advanced_search` 工具**：支持时间窗口（`since`）、域名白/黑名单（`site` / `exclude_site`）与垂直源定向（`github`、`deepwiki`、`context7`、`arxiv`、`openalex`、`juejin`、`wikipedia` 等），输出包裹在 `<untrusted-web-content>` 边界内；通过 `enableAdvancedSearch` 实时开关。
 - **可选 `domain_search` 工具**：一次调用直接路由到精选引擎族 —— `code`、`docs`、`academic`、`news`、`cn_dev`、`ai_ml`、`qa` —— 跳过通用排序；通过 `enableDomainSearch` 实时开关。
-- **持久化本地研究缓存 + `search_cache` 工具**：`web_fetch` / `deep_research`（以及实测抓取）读过的页面会落在 DSH 缓存目录，做 Unicode 清洗与 TTL 修剪；`search_cache` 零网络从该缓存应答，设置页也可搜索或清空。
+- **持久化本地研究缓存 + `search_cache` 工具**：`web_fetch` / `deep_research`（以及实测抓取）读过的页面会落在 DSH 缓存目录，做 Unicode 清洗与 TTL 修剪；`search_cache` 零网络从该缓存应答，诊断页支持直接浏览缓存列表、行内 Markdown 预览、关键词检索、单条删除与一键清空。
 - **原生可视化设置与可观测性**：
-  - **Settings（设置）→ Easy WebSearch**、**Plugins（插件）→ Easy WebSearch** 与**独立主工作区面板**（左侧栏入口 + `/easy-search`）支持深浅色双主题，实时编辑全部 20 个选项并切换提供方，内置中英文文案、内联校验与逐字段重置。
-  - **可视化引擎矩阵与冷却管理器**：74 个引擎按层级（`always` / `vertical` / `keyed` / `self-hosted` / `opt-in`）分组，展示实时就绪状态、凭据状态、`--since` 能力与逐引擎冷却标记，可一键**清除冷却**或**清除全部冷却**。
-  - **可选本机 Chrome/Edge 无头渲染兜底**：按需开启 `enableBrowserFetch` + 显式 `browserPath`，攻克重度 SPA 页面抓取，带 SSRF 防护与 `slimHtml` 正文提取。
+  - **Settings（设置）→ Easy WebSearch**、**Plugins（插件）→ Easy WebSearch** 与**独立主工作区面板**（左侧栏入口 + `/easy-search`）支持深浅色双主题，内置**一键场景预设**（均衡自动 / 中文科研 / 英文开发 / 极速直连）、跨 Tab 保留未保存草稿、中英文文案、内联校验与逐字段重置。
+  - **可视化引擎矩阵与冷却管理器**：74 个引擎按层级（`always` / `vertical` / `keyed` / `self-hosted` / `opt-in`）分组，实时联动 `searxngBaseUrl` 配置、凭据状态、`--since` 能力与逐引擎冷却标记，可一键**清除冷却**或**清除全部冷却**。
+  - **可选本机 Chrome/Edge/Chromium/Brave 无头渲染兜底**：覆盖 Windows / macOS / Linux（支持容器环境 `--no-sandbox`），按需开启 `enableBrowserFetch` + 显式 `browserPath`，带 SSRF 防护与 `slimHtml` 正文提取。
   - 接入 **DSH 凭据中心**：安全保存/清除可选引擎 API Key（永不回传明文；优先级：凭据中心 → 环境变量）。
-  - 内置 **Doctor 引擎体检、实时抓取实测、进程内 LRU 搜索缓存与 SemVer 版本更新检查**（明确区分指定引擎直连命中与回退成功；抓取实测展示真实 Markdown 预览与 `via` / HTTP 状态 / 字符数 / 耗时）。
-  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）、双语动态 `systemPrompt`（`promptLang`）与 **右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），支持会话筛选、不可见暂停轮询、引擎成功率/平均耗时排行榜与缓存命中标记。
+  - 内置 **Doctor 引擎体检、实时抓取实测、一键导出脱敏诊断包、进程内 LRU 搜索缓存与 SemVer 版本更新检查**：明确区分指定引擎直连命中与回退成功；一键导出脱敏 JSON 便于排查代理与网络问题。
+  - 提供 **Slash 快捷命令**（`/easy-search-engine`、`/easy-search`）、双语动态 `systemPrompt`（`promptLang`）与 **持久化右侧栏实时搜索活动面板**（DSH `0.2.2-rc.1+`），活动记录自动落盘不丢、支持会话筛选、失败引擎徽章、一键**重跑**、不可见暂停轮询、引擎成功率/平均耗时排行榜与缓存命中标记。
 - **非侵入式接管与安全恢复**：仅当 `web` 仍为 DSH 出厂默认时运行时自动接管（不覆写其他第三方搜索插件，不留静态 `web` 悬空补丁），并内置独立恢复命令 `npx dsh-easysearch-restore`。
 - **纯 ESM 免构建**：只依赖 `easy-websearch`（0 传递依赖），安装即用。
 
@@ -53,9 +53,15 @@ dsh plugin --profile web add github:xinghe-labs/dsh-easysearch
 
 把 `web` 换成你实际使用的 profile 名（如 `tui`）。
 
-### 方式 2：DSH Web / Desktop 界面安装
+### 方式 2：DSH Web / Desktop 界面（或订阅自定义插件市场索引）
 
 打开 **Plugins（插件）→ Add plugin（添加插件）**，填入 `dsh-easysearch` 或 `github:xinghe-labs/dsh-easysearch`（或本地克隆路径）即可安装。
+
+也可以在 **DSH → Plugins（插件）→ 自定义插件索引（Custom Plugin Index）** 直接订阅官方 Format 1 索引源：
+
+```text
+https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/market-index.json
+```
 
 ### 方式 3：本地开发测试
 

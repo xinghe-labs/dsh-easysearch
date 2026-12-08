@@ -35,6 +35,7 @@ const DARWIN_BROWSERS = Object.freeze([
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 ]);
 
 const LINUX_BROWSERS = Object.freeze([
@@ -43,6 +44,8 @@ const LINUX_BROWSERS = Object.freeze([
   "/usr/bin/chromium",
   "/usr/bin/chromium-browser",
   "/usr/bin/microsoft-edge",
+  "/usr/bin/brave-browser",
+  "/snap/bin/chromium",
 ]);
 
 /** Read the first non-empty environment value, falling back to a case-insensitive lookup. */
@@ -426,6 +429,15 @@ export async function fetchWithLocalBrowser(url, {
   }
 
   const args = [...BROWSER_ARGS];
+  if (
+    process.platform === "linux"
+    && (
+      (typeof process.getuid === "function" && process.getuid() === 0)
+      || process.env.EASY_WEB_SEARCH_BROWSER_NO_SANDBOX === "1"
+    )
+  ) {
+    args.push("--no-sandbox", "--disable-dev-shm-usage");
+  }
   if (proxyUrl && !direct) args.push(`--proxy-server=${proxyUrl}`);
   args.push(target);
 

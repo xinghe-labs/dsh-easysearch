@@ -192,8 +192,8 @@ awesome 类仓库通常是一个 JSON/TS 列表 + 一段 Markdown 表格。**先
   },
   "versions": [
     {
-      "version": "0.1.5",
-      "publishTimestamp": 1796643524,
+      "version": "0.1.8",
+      "publishTimestamp": 1796694100,
       "engines": { "dsh": ">=0.2.0" },
       "source": { "type": "npm" }
     }

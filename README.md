@@ -10,14 +10,14 @@ English | [简体中文](README.zh-CN.md)
 - **Optional `deep_research` tool**: multi-round sub-query decomposition, 6h page cache, and cross-hit corroboration registered on `ctx.tools` (live-toggleable in DSH settings; the volatile flag takes effect on the next turn without a restart).
 - **Optional `advanced_search` tool**: freshness windows (`since`), domain allow/deny lists (`site` / `exclude_site`), and direct vertical targeting (`github`, `deepwiki`, `context7`, `arxiv`, `openalex`, `juejin`, `wikipedia`, …) with `<untrusted-web-content>` fencing — live-toggleable via `enableAdvancedSearch`.
 - **Optional `domain_search` tool**: one call routes straight at a curated engine family — `code`, `docs`, `academic`, `news`, `cn_dev`, `ai_ml`, or `qa` — skipping generic ranking; live-toggleable via `enableDomainSearch`.
-- **Persistent local research cache + `search_cache` tool**: pages fetched by `web_fetch` / `deep_research` (and the live fetch test) are stored under DSH's cache directory, Unicode-sanitized and TTL-pruned; `search_cache` answers from that store with zero network calls, and the settings page can search or clear it.
+- **Persistent local research cache + `search_cache` tool**: pages fetched by `web_fetch` / `deep_research` (and the live fetch test) are stored under DSH's cache directory, Unicode-sanitized and TTL-pruned; `search_cache` answers from that store with zero network calls, and the Diagnostics UI browses recent cached pages with inline Markdown preview, search, single-page delete, and clear controls.
 - **Native Visual Settings UI & Observability**:
-  - **Settings → Easy WebSearch**, **Plugins → Easy WebSearch**, and a **standalone main workspace panel** (left sidebar entry + `/easy-search`) edit all 20 plugin options and switch providers live in both Light and Dark themes, with EN/ZH copy, validation, per-field reset, and save/discard/revert controls.
-  - **Visual Engine Matrix & Cooldown Manager**: all 74 engines grouped by tier (`always`, `vertical`, `keyed`, `self-hosted`, `opt-in`) with live readiness, credential state, `--since` support, and per-engine cooldown badges; one-click **Clear cooldown** / **Clear all cooldowns**.
-  - **Optional local Chrome/Edge SPA fetch fallback**: opt-in `enableBrowserFetch` + explicit `browserPath` fallback for JS-heavy SPA pages with SSRF guard and `slimHtml` extraction.
+  - **Settings → Easy WebSearch**, **Plugins → Easy WebSearch**, and a **standalone main workspace panel** (left sidebar entry + `/easy-search`) edit all 20 plugin options with **one-click Quick Presets** (Balanced Auto, CN Research, EN Dev, Fast Direct), cross-tab unsaved draft preservation, EN/ZH copy, validation, per-field reset, and save/discard/revert controls in Light and Dark themes.
+  - **Visual Engine Matrix & Cooldown Manager**: all 74 engines grouped by tier (`always`, `vertical`, `keyed`, `self-hosted`, `opt-in`) with live readiness (including configured `searxngBaseUrl`), credential state, `--since` support, and per-engine cooldown badges; one-click **Clear cooldown** / **Clear all cooldowns**.
+  - **Optional local Chrome/Edge/Chromium/Brave SPA fetch fallback**: opt-in `enableBrowserFetch` + explicit `browserPath` fallback across Windows, macOS, and Linux (including container `--no-sandbox` handling) with SSRF guard and `slimHtml` extraction.
   - **DSH Credentials Center** integration for optional API keys (never echoed to the browser; priority: Credentials Center → Environment).
-  - **Engine Health Doctor, Live Fetch Test, in-process LRU search cache, and a SemVer version update check** (direct engine hits are clearly distinguished from fallbacks; the fetch test previews real Markdown with `via` / HTTP status / chars / duration).
-  - **Slash commands** (`/easy-search-engine`, `/easy-search`), bilingual dynamic `systemPrompt` (`promptLang`), and a **Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with session filtering, visibility-aware polling, per-engine success-rate/latency leaderboard, and cache-hit badges.
+  - **Engine Health Doctor, Live Fetch Test, Redacted Diagnostics Export, in-process LRU search cache, and SemVer version update check**: direct engine hits are distinguished from fallbacks; one-click **Export diagnostics** copies & downloads a secret-redacted JSON bundle for troubleshooting.
+  - **Slash commands** (`/easy-search-engine`, `/easy-search`), bilingual dynamic `systemPrompt` (`promptLang`), and a **persistent Right-Sidebar live Activity tab** (on DSH `0.2.2-rc.1+`) with disk-backed history, session filtering, failed-engine badges, one-click **Re-run**, visibility-aware polling, per-engine success-rate/latency leaderboard, and cache-hit badges.
 - **Non-invasive adoption & safe recovery**: adopts `web.searchProvider` / `fetchProvider` at runtime only when still at DSH factory defaults (yielding to other third-party search plugins), leaves no dangling static `web` patch, and ships a standalone `npx dsh-easysearch-restore` CLI.
 - **Pure ESM, zero build step**: depends only on `easy-websearch` (which itself has zero dependencies).
 
@@ -53,9 +53,15 @@ dsh plugin --profile web add github:xinghe-labs/dsh-easysearch
 
 Replace `web` with `tui` or any other profile name you use.
 
-### Option 2: DSH Web / Desktop UI
+### Option 2: DSH Web / Desktop UI (or Custom Plugin Market Index)
 
 Open **Plugins → Add plugin**, paste `dsh-easysearch` or `github:xinghe-labs/dsh-easysearch` (or a local checkout directory), and click install.
+
+You can also subscribe to the official Format 1 plugin market index directly in **DSH → Plugins → Custom Plugin Index**:
+
+```text
+https://raw.githubusercontent.com/xinghe-labs/dsh-easysearch/main/market-index.json
+```
 
 ### Option 3: Local development checkout
 

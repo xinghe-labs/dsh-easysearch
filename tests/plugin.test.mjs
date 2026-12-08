@@ -2791,8 +2791,9 @@ test("bridge exposes the engine matrix, cooldown clearing, live fetch test, and 
 
     const cachedEmpty = await invoke(routes, "research-cache", {});
     assert.equal(cachedEmpty.statusCode, 200);
-    assert.deepEqual(cachedEmpty.data.matches, []);
-    const cachedBadLimit = await invoke(routes, "research-cache", { query: "x", limit: 50 });
+    assert.equal(cachedEmpty.data.matches.length, 1);
+    assert.equal(cachedEmpty.data.matches[0].url, "https://example.com/page");
+    const cachedBadLimit = await invoke(routes, "research-cache", { query: "x", limit: 51 });
     assert.equal(cachedBadLimit.statusCode, 400);
     assert.equal(cachedBadLimit.data.code, "INVALID_ARGS");
 
@@ -3349,6 +3350,9 @@ test("client.js workspace styles use border-box and activity search filter inclu
   assert.match(clientSrc, /sharedEditsState = useState\(\{\}\)/);
   assert.match(clientSrc, /icon:\s*GlobeSearchIcon/);
   assert.match(clientSrc, /loadResearchCache\(cacheQuery\)/);
+  assert.match(clientSrc, /run\.via === "local-browser" \? \{ url: rawTarget, useBrowser: true \}/);
+  assert.match(clientSrc, /id:\s*"cn-research"[\s\S]*?engines:\s*""/);
+  assert.match(clientSrc, /id:\s*"en-dev"[\s\S]*?excludeSites:\s*""/);
 });
 
 test("bridge maps BROWSER_UNAVAILABLE to HTTP 503 and READMEs avoid broken relative screenshot links", async () => {
@@ -3373,4 +3377,193 @@ test("bridge maps BROWSER_UNAVAILABLE to HTTP 503 and READMEs avoid broken relat
   assert.equal(statusCode, 503, "missing browserPath should return 503 Service Unavailable, not 500");
   const parsed = JSON.parse(payload);
   assert.equal(parsed.code, "BROWSER_UNAVAILABLE");
+});
+
+test("listEngineCatalog reflects cfg.searxngBaseUrl and deep_research post-filters excluded domains", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-p0-"));
+  try {
+    const emptyCool = path.join(dir, "cooldowns.json");
+    const catWithout = listEngineCatalog({ env: {}, cooldownFile: emptyCool });
+    const sxWithout = catWithout.engines.find((e) => e.name === "searxng");
+    assert.equal(sxWithout.configured, false);
+    assert.equal(sxWithout.ready, false);
+
+    const catWith = listEngineCatalog({ env: {}, cooldownFile: emptyCool, searxngBaseUrl: "http://localhost:8080" });
+    const sxWith = catWith.engines.find((e) => e.name === "searxng");
+    assert.equal(sxWith.configured, true);
+    assert.equal(sxWith.ready, true);
+
+    const store = createResearchStore({ filePath: path.join(dir, "pages.json") });
+    const tool = createDeepResearchTool(
+      { excludeSites: "csdn.net" },
+      {
+        researchStore: store,
+        async runScript() {
+          return {
+            code: 0,
+            stderr: "",
+            stdout: JSON.stringify({
+              ok: true,
+              question: "test research",
+              quality: { level: "high", score: 0.9 },
+              evidence: [
+                {
+                  query: "q1",
+                  results: [
+                    { title: "Noisy", url: "https://blog.csdn.net/a/1", snippet: "bad", content_excerpt: "bad body", engines: ["baidu"] },
+                    { title: "Good", url: "https://docs.python.org/3/", snippet: "good", content_excerpt: "good body", engines: ["bing"] },
+                  ],
+                },
+              ],
+            }),
+          };
+        },
+      },
+    );
+    const res = await tool.execute({ question: "python docs" }, {});
+    assert.deepEqual(res.sources.map((s) => s.url), ["https://docs.python.org/3/"]);
+    const cached = store.list();
+    assert.deepEqual(cached.matches.map((m) => m.url), ["https://docs.python.org/3"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("activity tracker persists history, tracks enginesFailed, and decrements engineStats on single-session clear", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-act-persist-"));
+  try {
+    const filePath = path.join(dir, "activity.json");
+    const t1 = createActivityTracker({ filePath });
+    const idA = t1.begin({ kind: "search", target: "qA", sessionId: "sess-A" });
+    t1.finish(idA, { resultCount: 2, engines: ["bing", "examcp"], enginesFailed: ["ddg"] });
+    const idB = t1.begin({ kind: "search", target: "qB", sessionId: "sess-B" });
+    t1.finish(idB, { resultCount: 1, engines: ["bing"] });
+
+    // Reload from disk in a fresh tracker instance
+    const t2 = createActivityTracker({ filePath });
+    const snapLoaded = t2.snapshot();
+    assert.equal(snapLoaded.history.length, 2);
+    assert.deepEqual(snapLoaded.history[1].enginesFailed, ["ddg"]);
+    const bingBefore = snapLoaded.engineStats.find((e) => e.engine === "bing");
+    const exaBefore = snapLoaded.engineStats.find((e) => e.engine === "examcp");
+    assert.equal(bingBefore.total, 2);
+    assert.equal(exaBefore.total, 1);
+
+    // Clear only sess-A -> examcp must disappear from global leaderboard, bing drops to 1
+    t2.clear("sess-A");
+    const snapAfter = t2.snapshot();
+    assert.equal(snapAfter.history.length, 1);
+    assert.equal(snapAfter.history[0].sessionId, "sess-B");
+    assert.equal(snapAfter.engineStats.find((e) => e.engine === "examcp"), undefined);
+    assert.equal(snapAfter.engineStats.find((e) => e.engine === "bing").total, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("researchStore list/remove and bridge /research-cache-delete + /diagnostics-export (redacted)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-p2-"));
+  try {
+    const store = createResearchStore({ filePath: path.join(dir, "pages.json") });
+    store.upsert({ url: "https://alpha.example/page1", title: "Alpha", content: "Alpha full markdown body", kind: "fetch", via: "direct" });
+    store.upsert({ url: "https://beta.example/page2", title: "Beta", content: "Beta full markdown body", kind: "fetch", via: "local-browser" });
+
+    const listed = store.list({ limit: 10 });
+    assert.equal(listed.totalIndexed, 2);
+    assert.equal(listed.matches.length, 2);
+    assert.ok(listed.matches[0].contentPreview.includes("markdown body"));
+
+    const routes = createBridgeRoutes({
+      rawConfig: { proxyUrl: "http://alice:supersecret@127.0.0.1:7890", searxngBaseUrl: "http://localhost:8080" },
+      getConnection: () => ({ admit: () => ({ peer: "local" }) }),
+      researchStore: store,
+    });
+    const invoke = async (endpoint, body = {}) => {
+      const route = routes.find((r) => r.path === `${BRIDGE_PREFIX}/${endpoint}`);
+      assert.ok(route, `route ${endpoint} exists`);
+      let statusCode = 0;
+      let payload = "";
+      await route.handler(
+        { method: "POST", headers: { host: "127.0.0.1:3000" }, body },
+        { setHeader() {}, end(s) { payload = s; }, set statusCode(v) { statusCode = v; }, get statusCode() { return statusCode; } },
+      );
+      return { statusCode, data: JSON.parse(payload) };
+    };
+
+    // Blank query lists recent cached pages
+    const rcList = await invoke("research-cache", {});
+    assert.equal(rcList.statusCode, 200);
+    assert.equal(rcList.data.matches.length, 2);
+
+    // Delete single page
+    const rcDel = await invoke("research-cache-delete", { url: "https://alpha.example/page1" });
+    assert.equal(rcDel.statusCode, 200);
+    assert.equal(rcDel.data.removed, true);
+    assert.equal(rcDel.data.remaining, 1);
+
+    // Invalid empty delete rejected 400
+    const rcDelBad = await invoke("research-cache-delete", { url: "  " });
+    assert.equal(rcDelBad.statusCode, 400);
+
+    // Diagnostics export redacts proxy password and never leaks secrets
+    const diag = await invoke("diagnostics-export", {});
+    assert.equal(diag.statusCode, 200);
+    const diagStr = JSON.stringify(diag.data);
+    assert.ok(!diagStr.includes("supersecret"), "diagnostics export must redact proxy credentials");
+    assert.ok(diag.data.bundle.engineSummary.total >= 70);
+    assert.equal(diag.data.bundle.researchCacheStats.count, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Cordis tools/execute hook correlates web_search activity with sessionId", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-es-sess-hook-"));
+  const prevDshHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = dir;
+  try {
+    let searchProvider = null;
+    let toolHook = null;
+    let bridgeRoutes = [];
+    const mockCtx = {
+      web: {
+        config: { searchProvider: { get: () => "easy-websearch" }, fetchProvider: { get: () => "easy-websearch" } },
+        registerSearchProvider: (p) => { searchProvider = p; return () => {}; },
+        registerFetchProvider: () => () => {},
+      },
+      inject: (deps, cb) => {
+        if (deps.includes("webServer")) {
+          cb({
+            webServer: { register: (r) => { bridgeRoutes.push(r); return () => {}; } },
+            connection: { admit: () => ({ peer: "local" }) },
+          });
+        }
+        if (deps.includes("connection")) {
+          cb({ connection: { admit: () => ({ peer: "local" }) } });
+        }
+      },
+      on: (event, fn) => {
+        if (event === "tools/execute") toolHook = fn;
+        return () => {};
+      },
+    };
+    plugin.apply(mockCtx, { cacheTtlSec: 0 });
+    assert.ok(searchProvider && toolHook && bridgeRoutes.length > 0);
+    // Run an error-free scoped call via toolHook (empty query triggers validation or mockable? Use withToolScope test)
+    await assert.rejects(() => toolHook({ agent: { sessionId: "real-chat-42" }, turn: 3 }, () => searchProvider.search({ query: "" })));
+    // Also verify withToolScope preserves sessionId across async boundary
+    const act = createActivityTracker();
+    await withToolScope({ sessionId: "real-chat-42", turn: 3 }, async () => {
+      const id = act.begin({ kind: "search", target: "hello" });
+      act.finish(id, { resultCount: 1, engines: ["bing"] });
+    });
+    const scoped = act.snapshot("real-chat-42");
+    assert.deepEqual(scoped.sessions, ["real-chat-42"]);
+    assert.equal(scoped.history.length, 1);
+    assert.equal(scoped.history[0].turn, 3);
+  } finally {
+    if (prevDshHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevDshHome;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

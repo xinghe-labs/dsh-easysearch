@@ -204,11 +204,13 @@ export function listEngineCatalog({
   env = process.env,
   credentialStatus = null,
   cooldownFile = cooldownFilePath(),
+  searxngBaseUrl = "",
 } = {}) {
   const catalog = readEngineCatalog();
   const cooldownState = readCooldownState(cooldownFile);
   const now = Date.now();
   const engines = [];
+  const configuredSearxng = typeof searxngBaseUrl === "string" && searxngBaseUrl.trim().length > 0;
 
   for (const [name, rawMeta] of Object.entries(catalog)) {
     const meta = rawMeta && typeof rawMeta === "object" && !Array.isArray(rawMeta)
@@ -221,7 +223,8 @@ export function listEngineCatalog({
     // exactly like `isEngineAvailable()` in easy-websearch.
     const needsCredential = tier === "keyed" || tier === "self-hosted";
     const configured = needsCredential
-      ? credentialConfigured(credentialStatus, name, key)
+      ? (name === "searxng" && configuredSearxng)
+        || credentialConfigured(credentialStatus, name, key)
         || envValue(env, key) !== ""
         || envValue(env, keyPool) !== ""
       : true;

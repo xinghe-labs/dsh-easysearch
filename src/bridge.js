@@ -184,7 +184,7 @@ export function compareSemver(a, b) {
  * Create the exact-route definitions registered on `ctx.webServer`.
  */
 export function createBridgeRoutes({
-  version = "0.1.7",
+  version = "0.1.8",
   rawConfig = {},
   web = null,
   getSettings = () => null,
@@ -378,6 +378,7 @@ export function createBridgeRoutes({
             activity.finish(runId, {
               resultCount: results.length,
               engines: enginesUsed,
+              enginesFailed,
               sources: preview,
             });
           }
@@ -433,8 +434,12 @@ export function createBridgeRoutes({
       kind: "exact",
       path: `${BRIDGE_PREFIX}/engines`,
       handler: guard(async () => {
+        const cfg = resolveConfig(rawConfig);
         const credentials = await getCredentialStatus(getCredentials());
-        const catalog = await listEngineCatalog({ credentialStatus: credentials });
+        const catalog = await listEngineCatalog({
+          credentialStatus: credentials,
+          searxngBaseUrl: cfg.searxngBaseUrl,
+        });
         return { ok: true, ...catalog, domainCategories: DOMAIN_CATEGORIES };
       }),
     },
@@ -451,9 +456,13 @@ export function createBridgeRoutes({
           }
           engine = body.engine.trim() || undefined;
         }
+        const cfg = resolveConfig(rawConfig);
         const cleared = await clearCooldowns({ engine });
         const credentials = await getCredentialStatus(getCredentials());
-        const catalog = await listEngineCatalog({ credentialStatus: credentials });
+        const catalog = await listEngineCatalog({
+          credentialStatus: credentials,
+          searxngBaseUrl: cfg.searxngBaseUrl,
+        });
         return { ok: true, cleared, ...catalog, domainCategories: DOMAIN_CATEGORIES };
       }),
     },
@@ -618,17 +627,41 @@ export function createBridgeRoutes({
         const query = String(body?.query ?? "").trim();
         const domain = typeof body?.domain === "string" ? body.domain.trim() : "";
         const rawLimit = body?.limit;
-        const limit = rawLimit === undefined || rawLimit === null ? 5 : Number(rawLimit);
-        if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
-          const err = new Error("limit must be an integer between 1 and 10");
+        const limit = rawLimit === undefined || rawLimit === null ? (query ? 10 : 20) : Number(rawLimit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+          const err = new Error("limit must be an integer between 1 and 50");
           err.code = "INVALID_ARGS";
           throw err;
         }
+        const payload = query
+          ? researchStore.search(query, { domain: domain || undefined, limit })
+          : typeof researchStore.list === "function"
+            ? researchStore.list({ domain: domain || undefined, limit })
+            : { matches: [] };
         return {
           ok: true,
           stats: researchStore.stats(),
-          ...(query ? researchStore.search(query, { domain: domain || undefined, limit }) : { matches: [] }),
+          ...payload,
         };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/research-cache-delete`,
+      handler: guard(async (body) => {
+        if (!researchStore || typeof researchStore.remove !== "function") {
+          const err = new Error("Research cache is unavailable");
+          err.code = "CACHE_UNAVAILABLE";
+          throw err;
+        }
+        const url = typeof body?.url === "string" ? body.url.trim() : "";
+        if (!url) {
+          const err = new Error("url must be a non-empty string");
+          err.code = "INVALID_ARGS";
+          throw err;
+        }
+        const res = researchStore.remove(url);
+        return { ok: true, ...res, stats: researchStore.stats() };
       }),
     },
     {
@@ -642,6 +675,60 @@ export function createBridgeRoutes({
         }
         const cleared = researchStore.clear();
         return { ok: true, ...cleared, stats: researchStore.stats() };
+      }),
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/diagnostics-export`,
+      handler: guard(async () => {
+        const cfg = resolveConfig(rawConfig);
+        const credentials = await getCredentialStatus(getCredentials());
+        const catalog = await listEngineCatalog({
+          credentialStatus: credentials,
+          searxngBaseUrl: cfg.searxngBaseUrl,
+        });
+        const activitySnap = activity
+          ? activity.snapshot()
+          : { stats: {}, engineStats: [], sessions: [] };
+        const safeConfig = {
+          ...cfg,
+          proxyUrl: cfg.proxyUrl ? redactSensitiveText(cfg.proxyUrl) : "",
+          searxngBaseUrl: cfg.searxngBaseUrl ? redactSensitiveText(cfg.searxngBaseUrl) : "",
+        };
+        const safeCreds = Array.isArray(credentials?.items)
+          ? credentials.items.map((item) => ({
+            id: item.id,
+            ref: item.ref,
+            configured: Boolean(item.configured),
+            source: item.source || "none",
+          }))
+          : [];
+        return {
+          ok: true,
+          bundle: {
+            exportedAt: new Date().toISOString(),
+            pluginVersion: version,
+            nodeVersion: process.version,
+            platform: process.platform,
+            arch: process.arch,
+            providers: readActiveWebProviders(web),
+            config: safeConfig,
+            browserStatus: safeDetectBrowser(cfg.browserPath),
+            credentials: safeCreds,
+            engineSummary: {
+              total: catalog.total,
+              readyCount: catalog.readyCount,
+              coolingCount: catalog.coolingCount,
+              coolingEngines: (catalog.engines || [])
+                .filter((e) => e.cooling)
+                .map((e) => ({ name: e.name, kind: e.cooldownKind, remainingSec: e.cooldownRemainingSec })),
+            },
+            cacheStats: cache ? cache.stats() : null,
+            researchCacheStats: researchStore ? researchStore.stats() : null,
+            activityStats: activitySnap.stats || null,
+            engineStats: activitySnap.engineStats || [],
+          },
+        };
       }),
     },
     {

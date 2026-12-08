@@ -369,8 +369,47 @@ export function createResearchStore({
         fetchedAt: entry.fetchedAt,
         score,
         excerpt: buildExcerpt(entry, tokens),
+        contentPreview: truncateCodePoints(entry.content, 2000),
       })),
     };
+  }
+
+  function list({ domain = "", limit = 20 } = {}) {
+    load();
+    prune(Date.now());
+    const wantedDomain = normalizeDomain(domain);
+    const max = Number.isFinite(Number(limit)) && Number(limit) >= 0
+      ? Math.trunc(Number(limit))
+      : 20;
+    const rows = [];
+    for (const entry of pages.values()) {
+      if (wantedDomain && !domainMatches(entry.url, wantedDomain)) continue;
+      rows.push(entry);
+    }
+    rows.sort((a, b) => ((b.fetchedAt || 0) - (a.fetchedAt || 0)) || a.url.localeCompare(b.url));
+    return {
+      totalIndexed: pages.size,
+      matches: rows.slice(0, max).map((entry) => ({
+        url: entry.url,
+        title: entry.title,
+        kind: entry.kind,
+        via: entry.via,
+        fetchedAt: entry.fetchedAt,
+        score: 0,
+        excerpt: buildExcerpt(entry, []),
+        contentPreview: truncateCodePoints(entry.content, 2000),
+      })),
+    };
+  }
+
+  function remove(rawUrl) {
+    load();
+    prune(Date.now());
+    const normalized = normalizeUrl(redactSensitiveText(cleanText(rawUrl, 0)));
+    if (!normalized) return { removed: false, url: "", remaining: pages.size };
+    const existed = pages.delete(normalized);
+    if (existed) persist();
+    return { removed: existed, url: normalized, remaining: pages.size };
   }
 
   function stats() {
@@ -418,5 +457,5 @@ export function createResearchStore({
     return { cleared };
   }
 
-  return { upsert, search, stats, clear };
+  return { upsert, search, list, remove, stats, clear };
 }
