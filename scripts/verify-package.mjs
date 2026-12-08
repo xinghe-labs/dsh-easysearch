@@ -62,7 +62,7 @@ const REQUIRED_TARBALL_FILES = [
 
 /** Repository-only paths that must never reach the tarball. */
 const FORBIDDEN_TARBALL_DIRS = ["tests/", ".github/", "scripts/", "node_modules/", "docs/", "client-src/"];
-const FORBIDDEN_TARBALL_FILES = ["market-index.json"];
+const FORBIDDEN_TARBALL_FILES = ["market-index.json", "screenshots.json"];
 const FORBIDDEN_TARBALL_EXTENSIONS = [".log", ".tgz", ".tgz.tmp"];
 
 const results = [];
